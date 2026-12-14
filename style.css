@@ -111,7 +111,8 @@ button.danger { border-color: var(--acc); color: var(--acc); }
 .log { list-style: none; margin: 0; padding: 0; }
 .ev { padding: 6px 4px; }
 .ev .who { font-weight: 800; margin-right: 6px; }
-.ev q { display: block; quotes: "«" "»"; }
+.ev q { display: block; quotes: none; }
+.ev q::before, .ev q::after { content: none; }
 .ev-round { font-weight: 800; }
 .ev-result { color: var(--acc); font-weight: 700; }
 .ev-win { font-weight: 800; }
@@ -280,7 +281,7 @@ table.data th:first-child, table.data td:first-child { text-align: left; }
 [data-skin=gazette] .seat.turn .nm { color: var(--acc); }
 [data-skin=gazette] .seat .pips i { border-radius: 0; width: 10px; height: 10px; }
 [data-skin=gazette] .bub { position: static; grid-column: 1 / -1; background: none; color: var(--ink); font-style: italic; padding: 2px 0 0; font-size: 15px; animation: none; }
-[data-skin=gazette] .bub::before { content: "— «"; } [data-skin=gazette] .bub::after { content: "»"; }
+[data-skin=gazette] .bub::before { content: "— "; }
 [data-skin=gazette] .feed { border-top: 3px solid var(--ink); padding-top: 6px; }
 [data-skin=gazette] .feed::before { content: "Лента событий"; display: block; margin-bottom: 4px; }
 [data-skin=gazette] .ev { border-bottom: 1px solid #c9c9c9; padding: 8px 0; }
@@ -437,7 +438,7 @@ table.data th:first-child, table.data td:first-child { text-align: left; }
 [data-skin=arcade] .ev .who { color: var(--acc2); text-transform: uppercase; }
 [data-skin=arcade] .ev .who::after { content: ":"; }
 [data-skin=arcade] .ev q { display: inline; color: #fff; }
-[data-skin=arcade] .ev q::before { content: " «"; } [data-skin=arcade] .ev q::after { content: "»"; }
+[data-skin=arcade] .ev q::before { content: " "; }
 [data-skin=arcade] .ev-round { color: var(--cyan); text-align: center; }
 [data-skin=arcade] .ev-round .txt::before { content: "— "; } [data-skin=arcade] .ev-round .txt::after { content: " —"; }
 [data-skin=arcade] .ev-result { color: var(--acc); }

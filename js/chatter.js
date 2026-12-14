@@ -47,7 +47,7 @@ export class Chatter {
 
   recentTalk() {
     const g = this.g;
-    return g.events.filter(e => e.say).slice(-8).map(e => `${g.players[e.player].name}: «${e.say}»`).join(' ');
+    return g.events.filter(e => e.say).slice(-8).map(e => `- ${g.players[e.player].name}: ${e.say}`).join('\n');
   }
 
   ctx(i, momentsLimit) {
@@ -73,14 +73,15 @@ export class Chatter {
   }
 
   async react(i, text, opts = {}) {
-    const { delay = 300 + Math.random() * 900, stale = null, depth = 0, addressed = false, retry = 0 } = opts;
+    const { delay = 300 + Math.random() * 900, stale = null, depth = 0, addressed = false, priority = false, retry = 0 } = opts;
+    const prio = addressed || priority;
     const g = this.g;
     if (!g) return;
-    if (this.typing.has(i) || (this.pending.get(i) && !addressed)) {
-      if (addressed && retry < 3) setTimeout(() => this.react(i, text, { ...opts, delay: 300, retry: retry + 1 }), 2500);
+    if (this.typing.has(i) || (this.pending.get(i) && !prio)) {
+      if (prio && retry < 3) setTimeout(() => this.react(i, text, { ...opts, delay: 300, retry: retry + 1 }), 2500);
       return;
     }
-    if (this.busy(addressed)) return;
+    if (this.busy(prio)) return;
     const gen = this.gen;
     this.inflight++;
     this.pending.set(i, (this.pending.get(i) || 0) + 1);
@@ -92,7 +93,7 @@ export class Chatter {
       started = true;
       this.typing.add(i);
       this.app.onTyping(i, true);
-      const say = await botReact(g, i, text, this.app.settings(), this.ctx(i, 3));
+      const say = await botReact(g, i, text, this.app.settings(), { ...this.ctx(i, 3), addressed });
       if (!say || gen !== this.gen || (stale && stale())) return;
       await sleep(Math.min(2400, 350 + say.length * 28));
       if (gen !== this.gen) return;
@@ -134,7 +135,7 @@ export class Chatter {
     if (target !== undefined) {
       const p = Math.min(0.9, 0.55 * this.mult() * (this.talkOf(target) + 0.3));
       if (Math.random() < p) {
-        this.react(target, `${speaker} ${vf(speaker, 'сказал', 'сказала')} в твою сторону: «${text}»`, {
+        this.react(target, `${speaker} ${vf(speaker, 'сказал', 'сказала')} тебе: ${text}`, {
           delay: 900 + Math.random() * 1500, depth: depth + 1, stale: () => this.g !== g,
         });
       }
@@ -143,7 +144,7 @@ export class Chatter {
     if (depth === 0 && Math.random() < 0.1 * this.mult()) {
       const j = weightedPick(others, x => this.talkOf(x));
       if (j !== null) {
-        this.react(j, `${speaker} ${vf(speaker, 'сказал', 'сказала')}: «${text}»`, {
+        this.react(j, `${speaker} ${vf(speaker, 'сказал', 'сказала')}: ${text}`, {
           delay: 1200 + Math.random() * 1800, depth: depth + 1, stale: () => this.g !== g,
         });
       }
@@ -283,8 +284,8 @@ export class Chatter {
     }
     let delay = 500 + Math.random() * 800;
     for (const i of targets) {
-      const toYou = named.includes(this.name(i)) ? ' Это обращено к тебе: обязательно ответь.' : ' Можешь ответить.';
-      this.react(i, `${human} ${vf(human, 'написал', 'написала')} за столом: «${text}».${toYou}`, { delay, addressed: true, stale: () => this.g !== g });
+      const toYou = named.includes(this.name(i));
+      this.react(i, `${human} ${vf(human, 'написал', 'написала')} за столом: ${text}${toYou ? '\nЭто обращено к тебе.' : ''}`, { delay, addressed: toYou, priority: true, stale: () => this.g !== g });
       delay += 1500 + Math.random() * 1500;
     }
   }

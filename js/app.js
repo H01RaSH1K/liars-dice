@@ -442,7 +442,7 @@ function eventHtml(e) {
   switch (e.kind) {
     case 'round': return `<li class="ev ev-round"><span class="txt">${esc(e.text)}</span></li>`;
     case 'bid': return `<li class="ev ev-bid"${me}${style}>${who}<span class="txt">ставит <b>${e.quantity}×${die(e.face, 'xs')}</b></span>${say}</li>`;
-    case 'call': return `<li class="ev ev-call"${me}${style}>${who}<span class="txt">${e.exact ? '«Ровно!»' : '«Не верю!»'}</span>${say}</li>`;
+    case 'call': return `<li class="ev ev-call"${me}${style}>${who}<span class="txt">${e.exact ? 'Ровно!' : 'Не верю!'}</span>${say}</li>`;
     case 'result': return `<li class="ev ev-result"><span class="txt">${esc(e.text)}</span></li>`;
     case 'win': return `<li class="ev ev-win"><span class="txt">${esc(e.text)}</span></li>`;
     case 'say': return `<li class="ev ev-say"${me}${style}>${who}${say}</li>`;
