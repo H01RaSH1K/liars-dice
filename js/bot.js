@@ -1,7 +1,7 @@
-import { PERSONAS } from './personas.js?v=6';
-import { bidOdds, optionsByFace } from './probs.js?v=6';
-import { dossierFor, logCall, vf } from './store.js?v=6';
-import { hash, sleep, plural } from './util.js?v=6';
+import { PERSONAS } from './personas.js?v=7';
+import { bidOdds, optionsByFace } from './probs.js?v=7';
+import { dossierFor, logCall, vf } from './store.js?v=7';
+import { hash, sleep, plural } from './util.js?v=7';
 
 export const MODELS = {
   'claude-haiku-5-5': { label: 'Haiku 5.5', input: 0.10, output: 0.50, read: 0.1, minCache: 512 },

@@ -1,13 +1,13 @@
-import { Game, countMatching } from './engine.js?v=6';
-import { NAMES } from './personas.js?v=6';
-import { botMove, fallbackMove, MODELS, talkModel } from './bot.js?v=6';
-import { Chatter } from './chatter.js?v=6';
-import { getSettings, saveSettings, recordRound, computeStats, statRow, getData, setData, mergeData, resetData, uid, vf } from './store.js?v=6';
-import { cacheReport, strategyLabel } from './report.js?v=6';
-import { sync } from './sync.js?v=6';
-import { bidOdds } from './probs.js?v=6';
-import { esc, sleep, bidPhrase } from './util.js?v=6';
-import { BUILD, BUILT } from './version.js?v=6';
+import { Game, countMatching } from './engine.js?v=7';
+import { NAMES } from './personas.js?v=7';
+import { botMove, fallbackMove, MODELS, talkModel } from './bot.js?v=7';
+import { Chatter } from './chatter.js?v=7';
+import { getSettings, saveSettings, recordRound, computeStats, statRow, getData, setData, mergeData, resetData, uid, vf } from './store.js?v=7';
+import { cacheReport, strategyLabel } from './report.js?v=7';
+import { sync } from './sync.js?v=7';
+import { bidOdds } from './probs.js?v=7';
+import { esc, sleep, bidPhrase } from './util.js?v=7';
+import { BUILD, BUILT } from './version.js?v=7';
 
 const SKINS = {
   tavern: { label: 'Таверна', font: 'family=Alegreya+Sans:wght@400;700;800', theme: '#1f6b45' },
@@ -34,6 +34,8 @@ let quitArmed = false;
 let resetArmed = false;
 const typing = new Set();
 const bubbles = {};
+const lastAct = {};
+let lastBidKey = '';
 
 const chatter = new Chatter({
   game: () => game,
@@ -284,7 +286,8 @@ function renderSeats() {
   $('seats').innerHTML = game.players.map((p, i) => {
     const { x, y } = seatPos(i, n);
     const turn = i === game.current && !game.roundOver && game.winner === null;
-    const cls = ['seat', p.isHuman && 'me', turn && 'turn', p.diceCount === 0 && 'out', typing.has(i) && 'typing', thinking === i && 'thinking', game.winner === i && 'winner'].filter(Boolean).join(' ');
+    const acted = lastAct[i] && Date.now() - lastAct[i] < 450;
+    const cls = ['seat', p.isHuman && 'me', turn && 'turn', p.diceCount === 0 && 'out', typing.has(i) && 'typing', thinking === i && 'thinking', game.winner === i && 'winner', acted && 'acted'].filter(Boolean).join(' ');
     const pips = Array.from({ length: 5 }, (_, k) => `<i${k < p.diceCount ? '' : ' class="lost"'}></i>`).join('');
     let st = '';
     if (p.diceCount === 0) st = 'вне игры';
@@ -310,6 +313,14 @@ function lastResultText() {
 
 function renderBid() {
   const el = $('bid');
+  const key = `${gid}|${game.roundNo}|${game.bids.length}|${game.roundOver}`;
+  const changed = key !== lastBidKey;
+  lastBidKey = key;
+  renderBidInner(el);
+  if (changed) el.querySelector('.big')?.classList.add('changed');
+}
+
+function renderBidInner(el) {
   if (game.roundOver) {
     const r = game.result;
     const bn = nameOf(r.bid.player);
@@ -459,19 +470,21 @@ $('controls').addEventListener('click', e => {
   }
 });
 
-function eventHtml(e) {
+function eventHtml(e, delay = null) {
   const me = e.player === 0 ? ' data-me="1"' : '';
   const who = e.player !== undefined ? `<span class="who">${esc(nameOf(e.player))}</span>` : '';
   const say = e.say ? `<q class="say">${esc(e.say)}</q>` : '';
-  const style = e.player !== undefined ? ` style="--c:${col(e.player)}"` : '';
+  const vars = [e.player !== undefined ? `--c:${col(e.player)}` : '', delay !== null ? `--d:${delay}ms` : ''].filter(Boolean).join(';');
+  const style = vars ? ` style="${vars}"` : '';
+  const f = delay !== null ? ' fresh' : '';
   switch (e.kind) {
-    case 'round': return `<li class="ev ev-round"><span class="txt">${esc(e.text)}</span></li>`;
-    case 'bid': return `<li class="ev ev-bid"${me}${style}>${who}<span class="txt">ставит <b>${e.quantity}×${die(e.face, 'xs')}</b></span>${say}</li>`;
-    case 'call': return `<li class="ev ev-call"${me}${style}>${who}<span class="txt">${e.exact ? 'Ровно!' : 'Не верю!'}</span>${say}</li>`;
-    case 'result': return `<li class="ev ev-result"><span class="txt">${esc(e.text)}</span></li>`;
-    case 'win': return `<li class="ev ev-win"><span class="txt">${esc(e.text)}</span></li>`;
-    case 'say': return `<li class="ev ev-say"${me}${style}>${who}${say}</li>`;
-    default: return `<li class="ev ev-sys"><span class="txt">${esc(e.text || '')}</span></li>`;
+    case 'round': return `<li class="ev ev-round${f}"${style}><span class="txt">${esc(e.text)}</span></li>`;
+    case 'bid': return `<li class="ev ev-bid${f}"${me}${style}>${who}<span class="txt">ставит <b>${e.quantity}×${die(e.face, 'xs')}</b></span>${say}</li>`;
+    case 'call': return `<li class="ev ev-call${f}"${me}${style}>${who}<span class="txt">${e.exact ? 'Ровно!' : 'Не верю!'}</span>${say}</li>`;
+    case 'result': return `<li class="ev ev-result${f}"${style}><span class="txt">${esc(e.text)}</span></li>`;
+    case 'win': return `<li class="ev ev-win${f}"${style}><span class="txt">${esc(e.text)}</span></li>`;
+    case 'say': return `<li class="ev ev-say${f}"${me}${style}>${who}${say}</li>`;
+    default: return `<li class="ev ev-sys${f}"${style}><span class="txt">${esc(e.text || '')}</span></li>`;
   }
 }
 
@@ -479,11 +492,19 @@ function renderLog() {
   if (!game) return;
   const feed = $('feed');
   const near = feed.scrollHeight - feed.scrollTop - feed.clientHeight < 120;
+  const fresh = renderedEvents > 0 || game.events.length < 3;
   let html = '';
-  for (; renderedEvents < game.events.length; renderedEvents++) html += eventHtml(game.events[renderedEvents]);
+  let k = 0;
+  const now = Date.now();
+  for (; renderedEvents < game.events.length; renderedEvents++) {
+    const e = game.events[renderedEvents];
+    if (e.player !== undefined) lastAct[e.player] = now;
+    html += eventHtml(e, fresh ? Math.min(k++ * 160, 960) : null);
+  }
   if (!html) return;
   $('log').insertAdjacentHTML('beforeend', html);
-  if (near) feed.scrollTop = feed.scrollHeight;
+  if (near) feed.scrollTo({ top: feed.scrollHeight, behavior: 'smooth' });
+  renderSeats();
 }
 
 $('chat').addEventListener('submit', e => {

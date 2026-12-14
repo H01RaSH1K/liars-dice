@@ -118,6 +118,16 @@ button.danger { border-color: var(--acc); color: var(--acc); }
 .ev-round { font-weight: 800; }
 .ev-result { color: var(--acc); font-weight: 700; }
 .ev-win { font-weight: 800; }
+.ev { position: relative; isolation: isolate; }
+.ev.fresh { animation: ev-in .38s cubic-bezier(.2,.8,.3,1) var(--d, 0ms) both; }
+.ev.fresh::after { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--fresh, rgba(255,200,60,.35)); opacity: 0; pointer-events: none; animation: ev-flash 2.8s ease-out var(--d, 0ms) both; }
+.ev-call.fresh::after, .ev-result.fresh::after, .ev-win.fresh::after { background: var(--fresh-hot, rgba(212,52,44,.28)); }
+@keyframes ev-in { from { opacity: 0; transform: translateY(10px) scale(.98); } to { opacity: 1; transform: none; } }
+@keyframes ev-flash { 0% { opacity: 1; } 35% { opacity: .85; } 100% { opacity: 0; } }
+.bid .big.changed { animation: bid-pop .45s cubic-bezier(.2,.9,.3,1.3); }
+@keyframes bid-pop { 0% { transform: scale(.7); opacity: .2; } 100% { transform: none; opacity: 1; } }
+.seat.acted { animation: seat-flash 1.1s ease-out; }
+@keyframes seat-flash { 0% { box-shadow: 0 0 0 4px var(--c); } 100% { box-shadow: 0 0 0 0 transparent; } }
 .chat { display: flex; gap: 8px; }
 .chat input { flex: 1; font: inherit; font-size: 16px; padding: 10px 12px; min-height: 44px; border-radius: var(--btn-radius); border: 2px solid var(--line); background: var(--card); color: var(--ink); }
 
@@ -175,7 +185,10 @@ table.data th:first-child, table.data td:first-child { text-align: left; }
 [data-skin=tavern] .controls, [data-skin=tavern] .feed { background: var(--card); border: 2px solid var(--line); border-radius: var(--radius); }
 [data-skin=tavern] .feed { padding: 6px 12px; }
 [data-skin=tavern] .ev { border-bottom: 1px solid var(--line); }
+[data-skin=tavern] { --fresh: rgba(255,200,60,.42); --fresh-hot: rgba(200,53,44,.24); }
 [data-skin=tavern] .ev .who { color: var(--c); }
+[data-skin=tavern] .ev-bid, [data-skin=tavern] .ev-call, [data-skin=tavern] .ev-say { border-left: 4px solid var(--c); padding-left: 10px; border-radius: 0 8px 8px 0; }
+[data-skin=tavern] .seat .nm::before, [data-skin=gazette] .seat .nm::before, [data-skin=neon] .seat .nm::before { content: ""; display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--c); margin-right: 6px; vertical-align: 1px; }
 [data-skin=tavern] .ev q { color: var(--muted); font-style: italic; }
 @media (min-width: 960px) {
   [data-skin=tavern] .table { grid-template-columns: minmax(0, 1fr) 360px; grid-template-rows: auto auto auto 1fr auto; grid-template-areas: "seats feed" "bid feed" "mine feed" "controls feed" "controls chat"; }
@@ -233,7 +246,9 @@ table.data th:first-child, table.data td:first-child { text-align: left; }
 [data-skin=neon] .mine .label { color: var(--acc2); }
 [data-skin=neon] .feed { padding: 6px 12px; }
 [data-skin=neon] .ev { border-bottom: 1px solid var(--line); }
+[data-skin=neon] { --fresh: rgba(25,230,255,.22); --fresh-hot: rgba(255,46,136,.3); }
 [data-skin=neon] .ev .who { color: var(--c); text-shadow: 0 0 8px var(--c); }
+[data-skin=neon] .ev-bid, [data-skin=neon] .ev-call, [data-skin=neon] .ev-say { border-left: 3px solid var(--c); padding-left: 10px; border-radius: 0 10px 10px 0; }
 [data-skin=neon] .ev-result { color: var(--acc); }
 [data-skin=neon] .ev q { color: var(--acc2); }
 [data-skin=neon] .chat input { background: #0b0c26; border-color: var(--line); }
@@ -283,7 +298,8 @@ table.data th:first-child, table.data td:first-child { text-align: left; }
 [data-skin=gazette] .feed { border-top: 3px solid var(--ink); padding-top: 6px; }
 [data-skin=gazette] .feed::before { content: "Лента событий"; display: block; margin-bottom: 4px; }
 [data-skin=gazette] .ev { border-bottom: 1px solid #c9c9c9; padding: 8px 0; }
-[data-skin=gazette] .ev .who { font-variant: small-caps; font-size: 1.05em; }
+[data-skin=gazette] { --fresh: #fff1a6; --fresh-hot: #ffd9d9; }
+[data-skin=gazette] .ev .who { font-variant: small-caps; font-size: 1.05em; color: var(--c); }
 [data-skin=gazette] .ev q { font-style: italic; }
 [data-skin=gazette] .ev-round { font-family: var(--label); text-transform: uppercase; letter-spacing: .06em; font-size: 14px; border-bottom: 1px solid var(--ink); }
 [data-skin=gazette] .chat input { border: 1px solid var(--ink); }
@@ -337,7 +353,10 @@ table.data th:first-child, table.data td:first-child { text-align: left; }
 [data-skin=messenger] .log { display: flex; flex-direction: column; gap: 6px; }
 [data-skin=messenger] .ev { align-self: flex-start; max-width: min(86%, 520px); background: var(--card); border-radius: 16px 16px 16px 4px; padding: 6px 12px 8px; box-shadow: 0 1px 1px rgba(0,0,0,.08); }
 [data-skin=messenger] .ev[data-me] { align-self: flex-end; background: var(--mine-bubble); border-radius: 16px 16px 4px 16px; }
+[data-skin=messenger] { --fresh: rgba(47,128,237,.22); --fresh-hot: rgba(224,68,61,.25); }
 [data-skin=messenger] .ev .who { display: block; color: var(--c); font-size: 14px; }
+[data-skin=messenger] .ev.fresh { animation-name: msg-in; }
+@keyframes msg-in { from { opacity: 0; transform: translateY(14px) scale(.96); } to { opacity: 1; transform: none; } }
 [data-skin=messenger] .ev[data-me] .who { display: none; }
 [data-skin=messenger] .ev q { margin-top: 2px; }
 [data-skin=messenger] .ev-bid .txt, [data-skin=messenger] .ev-call .txt { display: inline-block; font-size: 14px; color: var(--muted); }
@@ -430,7 +449,10 @@ table.data th:first-child, table.data td:first-child { text-align: left; }
 [data-skin=arcade] .tag { border-radius: 0; background: var(--acc2); color: #0a0a12; }
 [data-skin=arcade] .mine .label { font-family: var(--head); font-size: 10px; color: var(--cyan); }
 [data-skin=arcade] .feed { border: 4px double var(--ink); background: #000; padding: 8px 12px; max-height: 260px; }
-[data-skin=arcade] .ev { padding: 3px 0; }
+[data-skin=arcade] { --fresh: rgba(255,212,0,.32); --fresh-hot: rgba(255,59,92,.35); }
+[data-skin=arcade] .ev { padding: 3px 4px; }
+[data-skin=arcade] .ev.fresh { animation: ev-type .3s steps(4) var(--d, 0ms) both; }
+@keyframes ev-type { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
 [data-skin=arcade] .ev .who { color: var(--acc2); text-transform: uppercase; }
 [data-skin=arcade] .ev .who::after { content: ":"; }
 [data-skin=arcade] .ev q { display: inline; color: #fff; }

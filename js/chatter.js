@@ -1,8 +1,8 @@
-import { PERSONAS } from './personas.js?v=6';
-import { botReact } from './bot.js?v=6';
-import { getLines, addLine, memorable, vf } from './store.js?v=6';
-import { faceProb, pAtLeast } from './probs.js?v=6';
-import { sleep, mentions, addressesEveryone, weightedPick, bidWords } from './util.js?v=6';
+import { PERSONAS } from './personas.js?v=7';
+import { botReact } from './bot.js?v=7';
+import { getLines, addLine, memorable, vf } from './store.js?v=7';
+import { faceProb, pAtLeast } from './probs.js?v=7';
+import { sleep, mentions, addressesEveryone, weightedPick, bidWords } from './util.js?v=7';
 
 const MOVE_TALK = { off: () => 0, low: t => 0.35 * t, normal: t => 0.65 * t + 0.05, high: t => Math.min(0.95, 0.9 * t + 0.1) };
 const REACT_MULT = { off: 0, low: 0.45, normal: 1, high: 1.5 };
