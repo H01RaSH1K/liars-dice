@@ -255,5 +255,24 @@ near(pAtLeast(3, 4, 1 / 3), 0, 'k>n');
   ok(calls[0].fb === true, 'fallback flagged');
 }
 
+{
+  const bodies = [];
+  globalThis.fetch = async (url, init) => {
+    const body = JSON.parse(init.body);
+    bodies.push(body);
+    return { ok: true, status: 200, json: async () => ({ content: [{ type: 'tool_use', name: 'move', input: { action: 'exact' } }], usage: { input_tokens: 10, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 5 }, stop_reason: 'tool_use' }) };
+  };
+  const { botMove } = await import(root + 'bot.js' + V);
+  const g = mk(['Данила', 'Кэндзи'], [[2, 5], [1, 1, 1, 4]]);
+  g.act(0, 'bid', 1, 3);
+  const settings = { ...store.DEFAULTS, apiKey: 'k', effort: 'off' };
+  const mv = await botMove(g, 1, settings, { gid: 'G', talk: false, recent: '', mine: [], moments: [] });
+  ok(mv.action !== 'exact', 'hopeless exact replaced: ' + JSON.stringify(mv));
+  eq(mv.fallback, true, 'hopeless flagged as fallback');
+  ok(bodies[0].messages[0].content.includes('«Ровно» сейчас проиграет наверняка'), 'exact warning in state');
+  ok(bodies[0].messages[0].content.includes('«Не верю» проиграет наверняка'), 'call warning in state');
+  ok(store.getData().calls.some(c => c.hopeless === 'exact'), 'hopeless logged');
+}
+
 console.log(`\n${passes} passed, ${fails} failed`);
 process.exit(fails ? 1 : 0);

@@ -1,5 +1,5 @@
-import { getData, getSettings } from './store.js?v=5';
-import { MODELS } from './bot.js?v=5';
+import { getData, getSettings } from './store.js?v=6';
+import { MODELS } from './bot.js?v=6';
 
 const BP_NAMES = { 1: 'правила', 2: 'характер', 3: 'досье' };
 const LAYER_LABELS = ['Правила и инструменты', 'Характер', 'Досье', 'Описание хода'];
@@ -173,7 +173,8 @@ export function cacheReport() {
     advice.push(`${Math.round((actualOut / totalCost) * 100)}% расходов уходит на ответы и размышления модели, кэш влияет только на оставшуюся часть. Сильнее всего на цену влияет глубина обдумывания ходов.`);
   }
   if (kinds.react) advice.push(`Реплики за столом стоят ${Math.round((kinds.react.cost / (totalCost || 1)) * 100)}% всех расходов (${kinds.react.n} запросов).`);
-  if (fallbacks / (all.length || 1) > 0.08) advice.push(`В ${Math.round((fallbacks / all.length) * 100)}% ходов модель ошиблась с допустимой ставкой и сработала запасная логика. Помогут модель посильнее или более глубокое обдумывание.`);
+  const hopeless = all.filter(c => c.hopeless).length;
+  if (fallbacks / (all.length || 1) > 0.08) advice.push(`В ${Math.round((fallbacks / all.length) * 100)}% ходов модель выбрала недопустимый или заведомо проигрышный ход, и сработала запасная логика${hopeless ? ` (заведомо проигрышных: ${hopeless})` : ''}. Помогут модель посильнее или более глубокое обдумывание.`);
   if (res.errors / (all.length || 1) > 0.05) advice.push(`${res.errors} запросов завершились ошибкой: проверь ключ, лимиты и соединение.`);
 
   return {

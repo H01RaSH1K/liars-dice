@@ -1,7 +1,7 @@
-import { PERSONAS } from './personas.js?v=5';
-import { bidOdds, optionsByFace } from './probs.js?v=5';
-import { dossierFor, logCall, vf } from './store.js?v=5';
-import { hash, sleep, plural } from './util.js?v=5';
+import { PERSONAS } from './personas.js?v=6';
+import { bidOdds, optionsByFace } from './probs.js?v=6';
+import { dossierFor, logCall, vf } from './store.js?v=6';
+import { hash, sleep, plural } from './util.js?v=6';
 
 export const MODELS = {
   'claude-haiku-5-5': { label: 'Haiku 5.5', input: 0.10, output: 0.50, read: 0.1, minCache: 512 },
@@ -142,6 +142,8 @@ function stateText(game, me, ctx) {
     const last = game.lastBid;
     const o = bidOdds(game, me, last.quantity, last.face);
     lines.push(`Текущая ставка ${last.quantity}×${last.face}: у тебя подходящих ${o.own}; шанс, что она правдива, ${pct(o.true)}; шанс, что ровно, ${pct(o.exact)}. Если скажешь «Не верю», выиграешь с шансом ${pct(1 - o.true)}.`);
+    if (o.true >= 1) lines.push('Ставка точно правдива по одним твоим костям: «Не верю» проиграет наверняка.');
+    if (o.exact === 0) lines.push(`«Ровно» сейчас проиграет наверняка: ${o.own > last.quantity ? 'у тебя одного подходящих уже больше, чем в ставке' : 'столько подходящих на столе быть не может'}.`);
   } else {
     lines.push('Ставок ещё нет, ты открываешь раунд.');
   }
@@ -175,6 +177,14 @@ export function fallbackMove(game, me) {
   const opts = optionsByFace(game, me).sort((a, b) => b.p - a.p || a.q - b.q);
   if (!opts.length) return last ? { action: 'call' } : { action: 'bid', quantity: 1, face: 2 };
   return { action: 'bid', quantity: opts[0].q, face: opts[0].f };
+}
+
+function hopeless(game, me, m) {
+  const last = game.lastBid;
+  if (!last || !m || m.action === 'bid') return false;
+  const o = bidOdds(game, me, last.quantity, last.face);
+  if (m.action === 'exact') return o.exact === 0;
+  return o.true >= 1;
 }
 
 function legal(game, m) {
@@ -297,6 +307,12 @@ export async function botMove(game, me, settings, ctx) {
       rec.fb = true;
       logCall(rec);
       return { ...fallbackMove(game, me), say: move?.say || '', fallback: true };
+    }
+    if (hopeless(game, me, move)) {
+      rec.fb = true;
+      rec.hopeless = move.action;
+      logCall(rec);
+      return { ...fallbackMove(game, me), say: '', fallback: true };
     }
     logCall(rec);
     return move;

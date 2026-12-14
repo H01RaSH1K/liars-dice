@@ -1,13 +1,13 @@
-import { Game, countMatching } from './engine.js?v=5';
-import { NAMES } from './personas.js?v=5';
-import { botMove, fallbackMove, MODELS, talkModel } from './bot.js?v=5';
-import { Chatter } from './chatter.js?v=5';
-import { getSettings, saveSettings, recordRound, computeStats, statRow, getData, setData, mergeData, resetData, uid, vf } from './store.js?v=5';
-import { cacheReport, strategyLabel } from './report.js?v=5';
-import { sync } from './sync.js?v=5';
-import { bidOdds } from './probs.js?v=5';
-import { esc, sleep, bidPhrase } from './util.js?v=5';
-import { BUILD, BUILT } from './version.js?v=5';
+import { Game, countMatching } from './engine.js?v=6';
+import { NAMES } from './personas.js?v=6';
+import { botMove, fallbackMove, MODELS, talkModel } from './bot.js?v=6';
+import { Chatter } from './chatter.js?v=6';
+import { getSettings, saveSettings, recordRound, computeStats, statRow, getData, setData, mergeData, resetData, uid, vf } from './store.js?v=6';
+import { cacheReport, strategyLabel } from './report.js?v=6';
+import { sync } from './sync.js?v=6';
+import { bidOdds } from './probs.js?v=6';
+import { esc, sleep, bidPhrase } from './util.js?v=6';
+import { BUILD, BUILT } from './version.js?v=6';
 
 const SKINS = {
   tavern: { label: 'Таверна', font: 'family=Alegreya+Sans:wght@400;700;800', theme: '#1f6b45' },

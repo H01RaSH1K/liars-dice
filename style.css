@@ -99,7 +99,8 @@ button.danger { border-color: var(--acc); color: var(--acc); }
 .wait .quit { margin: 0; }
 .wait-text { font-weight: 700; margin: 0; }
 
-.reveal { display: grid; gap: 6px; }
+.reveal { display: grid; gap: 6px; max-width: 600px; }
+.controls .qs, .controls .fs, .controls .acts, .controls .row-btns { max-width: 760px; }
 .rv-title { font-weight: 800; }
 .rv-row { display: grid; grid-template-columns: 6.5em minmax(0, 1fr) 2em; align-items: center; gap: 8px; padding: 4px 0; }
 .rv-row b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -316,7 +317,7 @@ table.data th:first-child, table.data td:first-child { text-align: left; }
 [data-skin=messenger] button { border-width: 1px; border-color: var(--line); background: var(--card); }
 [data-skin=messenger] button[aria-pressed=true] { background: var(--acc); border-color: var(--acc); color: #fff; }
 [data-skin=messenger] .main { background: var(--acc); border-color: var(--acc); color: #fff; }
-[data-skin=messenger] .table { height: 100%; margin: 0; gap: 0; grid-template-rows: auto auto minmax(0, 1fr) auto auto auto; grid-template-areas: "seats" "bid" "feed" "mine" "controls" "chat"; }
+[data-skin=messenger] .table { height: 100%; margin: 0 auto; max-width: 1400px; gap: 0; grid-template-rows: auto auto minmax(0, 1fr) auto auto auto; grid-template-areas: "seats" "bid" "feed" "mine" "controls" "chat"; }
 [data-skin=messenger] .seats { display: flex; gap: 4px; overflow-x: auto; padding: 8px 10px; background: var(--card); border-bottom: 1px solid var(--line); }
 [data-skin=messenger] .seat { flex: none; width: 74px; text-align: center; padding: 2px; }
 [data-skin=messenger] .seat .ava { display: grid; place-items: center; width: 46px; height: 46px; margin: 0 auto 2px; border-radius: 50%; background: var(--c); color: #fff; font-weight: 800; font-size: 20px; position: relative; }
