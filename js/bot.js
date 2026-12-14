@@ -1,0 +1,282 @@
+import { PERSONAS } from './personas.js';
+import { bidOdds, optionsByFace } from './probs.js';
+import { dossierFor, logCall, vf } from './store.js';
+import { hash, sleep, plural } from './util.js';
+
+export const MODELS = {
+  'claude-haiku-5-5': { label: 'Haiku 5.5', input: 0.10, output: 0.50, read: 0.1, minCache: 512 },
+  'claude-sonnet-5-5': { label: 'Sonnet 5.5', input: 2, output: 10, read: 0.05, minCache: 512 },
+  'claude-opus-5-5': { label: 'Opus 5.5', input: 4, output: 20, read: 0.05, minCache: 512 },
+};
+
+const API_URL = 'https://api.anthropic.com/v1/messages';
+
+const RULES = `Ты игрок за столом в «Кости лжеца» (Перудо). Играй, чтобы выиграть партию, и всегда держи свой характер.
+
+ПРАВИЛА
+- У каждого игрока от 1 до 5 костей. В начале раунда все бросают кости тайно, свои кости видит только их владелец.
+- Игроки по кругу делают ставки вида «количество×номинал». Например, 4×3 означает «на столе всего не меньше четырёх троек». Считаются кости всех игроков вместе.
+- Единицы — джокеры: они засчитываются в любой номинал. Ставка на сами единицы считает только единицы.
+- Каждая следующая ставка должна быть выше предыдущей: больше количество (номинал любой, кроме единиц) или то же количество и номинал выше.
+- Переход на единицы: количество делится пополам с округлением вверх. После 5×4 можно 3×1. Выход с единиц: количество удваивается плюс один. После 3×1 нужно минимум 7 любого другого номинала.
+- Открывать раунд ставкой на единицы нельзя (кроме палифико).
+- Вместо ставки можно сказать «Не верю» (call). Тогда все вскрываются. Если костей нужного номинала (с джокерами) меньше, чем в ставке, кость теряет автор ставки, иначе — тот, кто не поверил.
+- Можно сказать «Ровно» (exact). Если костей ровно столько, сколько в ставке, сказавший возвращает себе кость (больше пяти не бывает), иначе теряет кость.
+- Проигравший кость начинает следующий раунд. Кто остался без костей, выбывает. Побеждает последний с костями.
+- Палифико: когда у игрока впервые за партию остаётся одна кость, следующий раунд особый. Единицы не джокеры, номинал задаёт первая ставка и менять его нельзя, можно только поднимать количество. Открыть палифико можно любым номиналом, включая единицы.
+
+ЧТО ТЕБЕ ДАЮТ НА КАЖДОМ ХОДУ
+- Твои кости, число костей у всех, порядок хода и все ставки этого раунда.
+- Точные вероятности: шанс, что текущая ставка правдива, шанс, что она ровно верна, и для каждого номинала ключевые допустимые ставки с шансом их правдивости с учётом твоих костей. Числа уже посчитаны точно, не пересчитывай их.
+- Досье на соперников по прошлым партиям: как часто блефуют, насколько ставки опираются на их кости, как часто уходят в единицы, как вскрывают. Учитывай размер выборки: на десятке ставок выводы шаткие.
+- Случайное число от 0 до 99 для тех, кому нужно смешивать стратегии.
+
+КАК ДЕЛАТЬ ХОД
+- Ход делается только инструментом move. action: "bid" со ставкой quantity и face, "call" — «Не верю», "exact" — «Ровно».
+- Ставка обязана быть допустимой по правилам. Самые маленькие допустимые количества для каждого номинала есть в описании хода.
+- Блеф — нормальная часть игры. Решай осознанно: кто ходит после тебя, как этот игрок обычно реагирует, выгоднее давить, тянуть время или вскрывать.
+
+РАЗГОВОР ЗА СТОЛОМ
+В поле say можно бросить реплику до 15 слов, по-русски, в своём характере. Ты живой игрок, а не автомат: говори про то, что реально происходит за столом — кто как ставит, кто что потерял, чем кончилось вскрытие, что ты знаешь о людях из досье и прошлых партий. Обращайся к игрокам по имени. Тон меняй по ситуации и характеру, например:
+злость на кости или на соперника, торжество, злорадство, облегчение, притворная наивность, ложная скромность, лесть, подколки чужими привычками, шуточные угрозы и вызовы, суеверия и приметы, жалобы на невезение, философские замечания, воспоминания о прошлых раундах, ворчание, азарт, наигранная паника, уважение к красивому ходу, обида, попытка сбить соперника с толку, внезапная серьёзность, самоирония, заговорщический шёпот кому-то против лидера.
+Это примеры, придумывай и своё. Не повторяй дословно ни свои прошлые реплики, ни чужие. Не начинай реплики одинаково. Без эмодзи.
+Никогда не называй свои кости честно и не раскрывай вероятности и свой стиль игры. Врать словами можно.
+Если в описании сказано промолчать, оставь say пустым.
+
+РЕАКЦИИ
+Иногда тебя просят отреагировать на событие за столом (инструмент react). Хода при этом нет: ты только говоришь реплику до 20 слов или молчишь, если сказать нечего. Реакция должна быть про это событие и звучать как живой человек твоего характера.`;
+
+const MOVE_TOOL = {
+  name: 'move',
+  description: 'Сделать ход в «Кости лжеца».',
+  input_schema: {
+    type: 'object',
+    properties: {
+      action: { type: 'string', enum: ['bid', 'call', 'exact'] },
+      quantity: { type: 'integer', description: 'Количество для ставки (только для bid)' },
+      face: { type: 'integer', description: 'Номинал 1–6 (только для bid)' },
+      say: { type: 'string', description: 'Реплика за столом или пустая строка' },
+    },
+    required: ['action'],
+  },
+};
+
+const REACT_TOOL = {
+  name: 'react',
+  description: 'Отреагировать репликой на событие за столом, без хода.',
+  input_schema: {
+    type: 'object',
+    properties: { say: { type: 'string', description: 'Реплика до 20 слов или пустая строка' } },
+    required: ['say'],
+  },
+};
+
+const TOOLS = [MOVE_TOOL, REACT_TOOL];
+const LAYER1 = JSON.stringify(TOOLS) + RULES;
+const LAYER1_HASH = hash(LAYER1);
+
+const pct = p => `${Math.round(p * 100)}%`;
+const dice = n => `${n} ${plural(n, 'кость', 'кости', 'костей')}`;
+
+function seatsLine(game, me) {
+  return game.players
+    .map((pl, j) => ({ pl, j }))
+    .filter(({ pl, j }) => pl.diceCount > 0 || j === me)
+    .map(({ pl, j }) => `${pl.name}${j === me ? ' (ты)' : ''} — ${pl.diceCount}`)
+    .join(', ');
+}
+
+function talkLines(ctx) {
+  const out = [];
+  if (ctx.recent) out.push(`Недавние реплики за столом: ${ctx.recent}`);
+  if (ctx.mine?.length) out.push(`Твои последние реплики (не повторяй их и не начинай так же): ${ctx.mine.map(s => `«${s}»`).join(' ')}`);
+  if (ctx.moments?.length) out.push(`Что ты помнишь: ${ctx.moments.join('; ')}.`);
+  return out;
+}
+
+function stateText(game, me, ctx) {
+  const p = game.players[me];
+  const next = game.players[game.nextAlive(me)];
+  const lines = [
+    `Ты — ${p.name}. Твои кости: ${p.dice.join(', ')}.`,
+    `Раунд ${game.roundNo}${game.palifico ? ', ПАЛИФИКО: единицы не джокеры, номинал фиксирован' : ''}.`,
+    `Костей у игроков: ${seatsLine(game, me)}. Всего ${game.totalDice()}, из них тебе неизвестно ${game.totalDice() - p.diceCount}.`,
+    `После тебя ходит ${next.name}.`,
+    p.lostStreak
+      ? `Ты ${vf(p.name, 'терял', 'теряла')} кость ${p.lostStreak} ${plural(p.lostStreak, 'раунд', 'раунда', 'раундов')} подряд.`
+      : `В прошлом раунде ты ${vf(p.name, 'не терял', 'не теряла')} кость.`,
+  ];
+  if (game.bids.length) {
+    lines.push('Ставки в раунде: ' + game.bids.map(b => `${game.players[b.player].name} ${b.quantity}×${b.face}`).join(' → ') + '.');
+    const last = game.lastBid;
+    const o = bidOdds(game, me, last.quantity, last.face);
+    lines.push(`Текущая ставка ${last.quantity}×${last.face}: у тебя подходящих ${o.own}; шанс, что она правдива, ${pct(o.true)}; шанс, что ровно, ${pct(o.exact)}. Если скажешь «Не верю», выиграешь с шансом ${pct(1 - o.true)}.`);
+  } else {
+    lines.push('Ставок ещё нет, ты открываешь раунд.');
+  }
+  const byFace = {};
+  for (const o of optionsByFace(game, me)) (byFace[o.f] ||= { own: o.own, list: [] }).list.push(`${o.q}×${o.f} ${pct(o.p)}`);
+  lines.push('Допустимые ставки по номиналам (шанс правды с учётом твоих костей):');
+  for (const [f, v] of Object.entries(byFace)) lines.push(`- номинал ${f}, у тебя подходящих ${v.own}: ${v.list.join(', ')}`);
+  lines.push(`Случайное число: ${Math.floor(Math.random() * 100)}.`);
+  lines.push(...talkLines(ctx));
+  lines.push(ctx.talk ? 'Реплика в этот ход по желанию.' : 'В этот ход промолчи: say оставь пустым.');
+  lines.push('Сделай ход инструментом move.');
+  return lines.join('\n');
+}
+
+function reactText(game, me, eventText, ctx) {
+  const p = game.players[me];
+  return [
+    `Ты — ${p.name}, у тебя ${dice(p.diceCount)}. Раунд ${game.roundNo}${game.palifico ? ' (палифико)' : ''}.`,
+    `Костей у игроков: ${seatsLine(game, me)}.`,
+    `Что произошло: ${eventText}`,
+    ...talkLines(ctx),
+    'Отреагируй одной репликой инструментом react или оставь say пустым, если тебе правда нечего сказать.',
+  ].join('\n');
+}
+
+export function fallbackMove(game, me) {
+  const last = game.lastBid;
+  if (last && bidOdds(game, me, last.quantity, last.face).true < 0.4) return { action: 'call' };
+  const opts = optionsByFace(game, me).sort((a, b) => b.p - a.p || a.q - b.q);
+  if (!opts.length) return last ? { action: 'call' } : { action: 'bid', quantity: 1, face: 2 };
+  return { action: 'bid', quantity: opts[0].q, face: opts[0].f };
+}
+
+function legal(game, m) {
+  if (!m || !['bid', 'call', 'exact'].includes(m.action)) return false;
+  if (m.action === 'bid') return game.isLegalBid(m.quantity, m.face);
+  if (!game.lastBid) return false;
+  return m.action === 'call' || game.calza;
+}
+
+const flags = { noEffort: false };
+let lastCallAny = 0;
+const lastCallBot = {};
+
+async function post(body, apiKey) {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    let res;
+    try {
+      res = await fetch(API_URL, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-api-key': apiKey,
+          'anthropic-version': '2023-06-01',
+          'anthropic-dangerous-direct-browser-access': 'true',
+        },
+        body: JSON.stringify(body),
+      });
+    } catch (e) {
+      if (attempt < 2) { await sleep(1000 * (attempt + 1)); continue; }
+      const err = new Error('Нет связи с API'); err.status = 0; throw err;
+    }
+    let data = null;
+    try { data = await res.json(); } catch {}
+    if (res.ok && data) return data;
+    const msg = data?.error?.message || `HTTP ${res.status}`;
+    if (res.status === 400 && body.output_config && /effort|output_config/i.test(msg)) {
+      flags.noEffort = true;
+      delete body.output_config;
+      continue;
+    }
+    if ([429, 500, 502, 503, 529].includes(res.status) && attempt < 2) { await sleep(1500 * (attempt + 1)); continue; }
+    const err = new Error(`${res.status}: ${msg}`);
+    err.status = res.status;
+    throw err;
+  }
+  const err = new Error('API не ответил'); err.status = 0; throw err;
+}
+
+function buildBody(game, me, settings, mode, userText) {
+  const name = game.players[me].name;
+  const persona = `ТВОЙ ХАРАКТЕР (держи его всегда и никому не раскрывай):\n${PERSONAS[name].prompt}`;
+  const others = game.players.filter((p, i) => i !== me).map(p => p.name);
+  const dossier = `ДОСЬЕ НА ИГРОКОВ ЗА СТОЛОМ (по прошлым партиям):\n${dossierFor(others)}`;
+  const bps = new Set([...String(settings.cacheBps || '')].map(Number));
+  const cc = settings.cacheTtl === '1h' ? { type: 'ephemeral', ttl: '1h' } : { type: 'ephemeral' };
+  const system = [RULES, persona, dossier].map((text, i) => (bps.has(i + 1) ? { type: 'text', text, cache_control: cc } : { type: 'text', text }));
+  const think = settings.effort && settings.effort !== 'off';
+  const body = {
+    model: settings.model,
+    max_tokens: mode === 'move-think' ? { low: 2000, medium: 4000, high: 8000 }[settings.effort] || 4000 : mode === 'react' ? 300 : 400,
+    tools: TOOLS,
+    tool_choice: mode === 'move-think' ? { type: 'auto' } : { type: 'tool', name: mode === 'react' ? 'react' : 'move' },
+    system,
+    messages: [{ role: 'user', content: userText }],
+  };
+  if (think && !flags.noEffort) body.output_config = { effort: settings.effort };
+  const layers = [[LAYER1_HASH, LAYER1.length], [hash(persona), persona.length], [hash(dossier), dossier.length], [hash(userText), userText.length]];
+  return { body, layers };
+}
+
+async function request(game, me, settings, kind, mode, userText, gid) {
+  const name = game.players[me].name;
+  const { body, layers } = buildBody(game, me, settings, mode, userText);
+  const now = Date.now();
+  const rec = {
+    ts: now, kind, model: settings.model, bps: String(settings.cacheBps || ''), ttl: settings.cacheTtl,
+    eff: body.output_config?.effort || 'off', bot: name, gid, rd: game.roundNo,
+    gapBot: lastCallBot[name] ? (now - lastCallBot[name]) / 1000 : null,
+    gapAny: lastCallAny ? (now - lastCallAny) / 1000 : null,
+    in: 0, cw: 0, cr: 0, out: 0, ms: 0, fb: false, err: null, L: layers,
+  };
+  lastCallAny = now;
+  lastCallBot[name] = now;
+  try {
+    const data = await post(body, settings.apiKey);
+    rec.ms = Date.now() - now;
+    const u = data.usage || {};
+    rec.in = u.input_tokens || 0;
+    rec.cw = u.cache_creation_input_tokens || 0;
+    rec.cr = u.cache_read_input_tokens || 0;
+    rec.out = u.output_tokens || 0;
+    const tool = (data.content || []).find(c => c.type === 'tool_use' && c.name === (kind === 'react' ? 'react' : 'move'));
+    return { rec, input: tool ? tool.input : null, stop: data.stop_reason };
+  } catch (e) {
+    rec.ms = Date.now() - now;
+    rec.err = String(e.message || e);
+    logCall(rec);
+    throw e;
+  }
+}
+
+export async function botMove(game, me, settings, ctx) {
+  const think = settings.effort && settings.effort !== 'off';
+  const text = stateText(game, me, ctx);
+  try {
+    let { rec, input } = await request(game, me, settings, 'move', think ? 'move-think' : 'move', text, ctx.gid);
+    if (!input && think) {
+      rec.noTool = true;
+      logCall(rec);
+      ({ rec, input } = await request(game, me, settings, 'move', 'move', text, ctx.gid));
+    }
+    const move = input ? { ...input } : null;
+    if (move && move.action === 'bid') { move.quantity = Number(move.quantity); move.face = Number(move.face); }
+    if (move) move.say = ctx.talk ? String(move.say || '').trim().slice(0, 240) : '';
+    if (!legal(game, move)) {
+      rec.fb = true;
+      logCall(rec);
+      return { ...fallbackMove(game, me), say: move?.say || '', fallback: true };
+    }
+    logCall(rec);
+    return move;
+  } catch (e) {
+    if (e.status === 401 || e.status === 403) throw e;
+    return { ...fallbackMove(game, me), say: '', fallback: true, error: String(e.message || e) };
+  }
+}
+
+export async function botReact(game, me, eventText, settings, ctx) {
+  try {
+    const { rec, input } = await request(game, me, settings, 'react', 'react', reactText(game, me, eventText, ctx), ctx.gid);
+    logCall(rec);
+    const say = String(input?.say || '').trim().replace(/^[«"']|[»"']$/g, '').slice(0, 300);
+    return say || null;
+  } catch (e) {
+    if (e.status === 401 || e.status === 403) throw e;
+    return null;
+  }
+}

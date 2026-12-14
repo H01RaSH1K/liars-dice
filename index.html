@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="ru" data-skin="tavern">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#1f6b45">
+<title>Кости лжеца</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='6' y='6' width='52' height='52' rx='12' fill='%23fbf7ee' stroke='%232a1a10' stroke-width='4'/%3E%3Ccircle cx='20' cy='20' r='5' fill='%232a1a10'/%3E%3Ccircle cx='32' cy='32' r='5' fill='%23d4342c'/%3E%3Ccircle cx='44' cy='44' r='5' fill='%232a1a10'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link id="font" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;700;800&display=swap">
+<link rel="stylesheet" href="style.css">
+<script>try{var s=JSON.parse(localStorage.getItem('ld-settings')||'{}');if(s.skin)document.documentElement.dataset.skin=s.skin}catch(e){}</script>
+</head>
+<body>
+<div class="scan" aria-hidden="true"></div>
+<header class="top">
+  <div class="brand">
+    <h1>Кости лжеца</h1>
+    <span class="sub" id="sub"></span>
+  </div>
+  <nav class="tabs">
+    <button type="button" data-tab="game" aria-pressed="true">Игра</button>
+    <button type="button" data-tab="stats" aria-pressed="false">Статистика</button>
+    <button type="button" data-tab="settings" aria-pressed="false">Настройки</button>
+    <button type="button" id="skin-next" class="skin-btn" title="Сменить оформление">Таверна</button>
+  </nav>
+</header>
+
+<main>
+  <section id="tab-game">
+    <div id="setup" class="card setup">
+      <h2>Новая партия</h2>
+      <p class="muted">Выбери от 1 до 5 соперников, они сядут за стол в порядке выбора. Характер у каждого постоянный, а досье на всех копится от партии к партии.</p>
+      <div id="pick" class="chips"></div>
+      <div class="row-btns"><button type="button" id="start" class="main">Начать</button></div>
+      <p id="setup-warn" class="warn"></p>
+    </div>
+
+    <div id="table" class="table" hidden>
+      <div id="seats" class="seats"></div>
+      <div id="bid" class="bid" aria-live="polite"></div>
+      <div id="mine" class="mine"></div>
+      <div id="controls" class="controls"></div>
+      <div id="feed" class="feed"><ol id="log" class="log"></ol></div>
+      <form id="chat" class="chat" autocomplete="off">
+        <input id="chat-text" maxlength="200" placeholder="Сказать что-нибудь за столом…" enterkeyhint="send" aria-label="Сообщение за столом">
+        <button type="submit">Сказать</button>
+      </form>
+    </div>
+  </section>
+
+  <section id="tab-stats" hidden>
+    <div class="card">
+      <h2>Игроки</h2>
+      <p class="muted">Блеф — доля ставок, в которые игрок по своим костям сам не должен был верить (шанс ниже 50%). Ложные — не подтвердились при вскрытии. Опора — какую часть ставки в среднем закрывали собственные кости. Открытие — первая ставка раунда относительно ожидания: 1.00 означает ровно ожидаемое количество.</p>
+      <div class="scroll"><table id="players" class="data"></table></div>
+    </div>
+    <div class="card">
+      <h2>Кэш и стоимость</h2>
+      <div id="cache-summary"></div>
+      <ul id="cache-advice" class="advice"></ul>
+      <h3>Какая стратегия кэша выгоднее</h3>
+      <p class="muted">Симулятор прогоняет всю историю твоих запросов через каждую стратегию и считает стоимость входа. В названии перечислены слои, после которых стоит точка кэша: всё, что до точки, кэшируется целиком. Выход (ответы и размышления модели) от кэша не зависит и в таблицу не входит.</p>
+      <div class="scroll"><table id="cache-sims" class="data"></table></div>
+      <h3>Насколько повторяются запросы</h3>
+      <div class="scroll"><table id="cache-layers" class="data"></table></div>
+      <h3>Проверка симулятора</h3>
+      <p class="muted">Расчёт симулятора для тех стратегий, что реально использовались, против счёта самого API.</p>
+      <div class="scroll"><table id="cache-checks" class="data"></table></div>
+    </div>
+  </section>
+
+  <section id="tab-settings" hidden>
+    <form id="settings" class="card form">
+      <h2>Игра</h2>
+      <div class="grid2">
+        <label>Твоё имя <input name="humanName" autocomplete="off" maxlength="20"></label>
+        <label>Род в репликах
+          <select name="humanGender"><option value="m">мужской</option><option value="f">женский</option></select>
+        </label>
+      </div>
+      <label>Оформление <select name="skin"></select></label>
+      <div class="grid2">
+        <label>Разговоры за столом
+          <select name="chat">
+            <option value="off">Молчат</option>
+            <option value="low">Изредка</option>
+            <option value="normal">Обычно</option>
+            <option value="high">Болтливые</option>
+          </select>
+        </label>
+        <label>Пауза между ходами ботов, мс <input name="speed" type="number" min="0" max="5000" step="100"></label>
+      </div>
+      <label class="check"><input type="checkbox" name="calza"> Разрешить «Ровно»</label>
+      <label class="check"><input type="checkbox" name="hints"> Показывать мне шанс ставки</label>
+
+      <h2>Модель</h2>
+      <label>Ключ Claude API <input name="apiKey" type="password" autocomplete="off" placeholder="sk-ant-…"></label>
+      <p class="muted">Ключ хранится только в этом браузере и уходит только на api.anthropic.com.</p>
+      <div class="grid2">
+        <label>Модель <select name="model"></select></label>
+        <label>Обдумывание ходов
+          <select name="effort">
+            <option value="off">Без обдумывания</option>
+            <option value="low">Короткое</option>
+            <option value="medium">Среднее</option>
+            <option value="high">Глубокое</option>
+          </select>
+        </label>
+      </div>
+      <fieldset>
+        <legend>Кэш промптов: точки после слоёв</legend>
+        <label class="check"><input type="checkbox" name="bp1"> правил</label>
+        <label class="check"><input type="checkbox" name="bp2"> характера</label>
+        <label class="check"><input type="checkbox" name="bp3"> досье</label>
+        <label>Срок жизни
+          <select name="cacheTtl"><option value="5m">5 минут</option><option value="1h">1 час</option></select>
+        </label>
+      </fieldset>
+
+      <h2>Синхронизация через Gist</h2>
+      <p class="muted">Нужен GitHub-токен с доступом к gist (classic: галочка gist; fine-grained: Gists — Read and write). Gist создастся сам при первой синхронизации. На втором устройстве достаточно того же токена: нужный gist найдётся автоматически.</p>
+      <label>GitHub-токен <input name="ghToken" type="password" autocomplete="off" placeholder="ghp_… или github_pat_…"></label>
+      <label>Gist ID <input name="gistId" autocomplete="off" placeholder="заполнится сам"></label>
+      <div class="row-btns">
+        <button type="submit" class="main">Сохранить</button>
+        <button type="button" id="sync">Синхронизировать</button>
+      </div>
+      <p id="sync-status" class="muted"></p>
+
+      <h2>Данные</h2>
+      <div class="row-btns">
+        <button type="button" id="export">Скопировать данные</button>
+        <button type="button" id="import">Добавить из поля ниже</button>
+        <button type="button" id="reset" class="danger">Стереть статистику</button>
+      </div>
+      <textarea id="io" rows="4" placeholder="Сюда вставь скопированные данные и нажми «Добавить из поля ниже»" aria-label="Данные для переноса"></textarea>
+    </form>
+  </section>
+</main>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
