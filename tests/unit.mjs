@@ -215,7 +215,7 @@ near(pAtLeast(3, 4, 1 / 3), 0, 'k>n');
   globalThis.fetch = async (url, init) => {
     const body = JSON.parse(init.body);
     bodies.push({ url, headers: init.headers, body });
-    const forced = body.tool_choice?.type === 'tool' ? body.tool_choice.name : 'move';
+    const forced = body.tool_choice?.type === 'tool' ? body.tool_choice.name : body.messages[0].content.includes('Что произошло:') ? 'react' : 'move';
     const input = forced === 'react' ? { say: 'Ну-ну, посмотрим.' } : { action: 'bid', quantity: 99, face: 3, say: 'Держись!' };
     return { ok: true, status: 200, json: async () => ({ content: [{ type: 'tool_use', name: forced, input }], usage: { input_tokens: 300, cache_creation_input_tokens: 1500, cache_read_input_tokens: 0, output_tokens: 40 }, stop_reason: 'tool_use' }) };
   };
@@ -243,13 +243,17 @@ near(pAtLeast(3, 4, 1 / 3), 0, 'k>n');
   ok(b1.body.messages[0].content.includes('промолчи'), 'silence instruction when talk false');
   const say = await botReact(g, 1, 'Тест события', s2, { gid: 'G', recent: '', mine: [], moments: [] });
   eq(say, 'Ну-ну, посмотрим.', 'react returns say');
-  eq(bodies[2].body.tool_choice, { type: 'tool', name: 'react' }, 'react forced');
+  eq(bodies[2].body.tool_choice, { type: 'auto' }, 'sonnet talk uses auto tool choice');
+  eq(bodies[2].body.thinking, { type: 'between_tools' }, 'sonnet talk uses quiet thinking');
   eq(bodies[1].body.model, 'claude-haiku-5-5', 'moves on move model');
   eq(bodies[2].body.model, 'claude-sonnet-5-5', 'talk on talk model by default');
+  await botReact(g, 1, 'Тест', { ...s2, talkModel: 'claude-haiku-5-5' }, { gid: 'G', recent: '', mine: [], moments: [] });
+  eq(bodies[3].body.tool_choice, { type: 'tool', name: 'react' }, 'haiku talk forced');
+  ok(!('thinking' in bodies[3].body), 'haiku talk without thinking field');
   eq(bodies[2].body.output_config, { effort: 'medium' }, 'same effort on react keeps cache');
   eq(JSON.stringify(bodies[2].body.system), JSON.stringify(bodies[1].body.system), 'react shares system prefix with move');
   const calls = store.getData().calls;
-  eq(calls.length, 3, 'three calls logged');
+  eq(calls.length, 4, 'four calls logged');
   ok(calls.every(c => c.L && c.L.length === 4), 'layers logged');
   eq(calls[0].L[0][0], calls[1].L[0][0], 'rules hash stable');
   ok(calls[0].fb === true, 'fallback flagged');
@@ -272,6 +276,26 @@ near(pAtLeast(3, 4, 1 / 3), 0, 'k>n');
   ok(bodies[0].messages[0].content.includes('«Ровно» сейчас проиграет наверняка'), 'exact warning in state');
   ok(bodies[0].messages[0].content.includes('«Не верю» проиграет наверняка'), 'call warning in state');
   ok(store.getData().calls.some(c => c.hopeless === 'exact'), 'hopeless logged');
+}
+
+{
+  const seen = [];
+  let first = true;
+  globalThis.fetch = async (url, init) => {
+    const body = JSON.parse(init.body);
+    seen.push(body);
+    if (first && body.tool_choice?.type === 'tool') {
+      first = false;
+      return { ok: false, status: 400, json: async () => ({ error: { message: 'tool_choice: type "tool" and "any" are not supported for this model.' } }) };
+    }
+    return { ok: true, status: 200, json: async () => ({ content: [{ type: 'text', text: '«Ну-ну, посмотрим.»' }], usage: { input_tokens: 5, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 3 }, stop_reason: 'end_turn' }) };
+  };
+  const { botReact } = await import(root + 'bot.js' + V);
+  const g = mk(['Данила', 'Рокко'], [[2, 5], [1, 1, 4]]);
+  const say = await botReact(g, 1, 'Данила написал за столом: привет', { ...store.DEFAULTS, apiKey: 'k', talkModel: 'claude-opus-5-5' }, { gid: 'G', recent: '', mine: [], moments: [], addressed: true });
+  eq(say, 'Ну-ну, посмотрим.', 'text reply used when no tool call');
+  eq(seen.length, 2, 'retried once after tool_choice rejection');
+  eq(seen[1].tool_choice, { type: 'auto' }, 'switched to auto after rejection');
 }
 
 console.log(`\n${passes} passed, ${fails} failed`);

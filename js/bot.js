@@ -1,12 +1,12 @@
-import { PERSONAS } from './personas.js?v=7';
-import { bidOdds, optionsByFace } from './probs.js?v=7';
-import { dossierFor, logCall, vf } from './store.js?v=7';
-import { hash, sleep, plural } from './util.js?v=7';
+import { PERSONAS } from './personas.js?v=8';
+import { bidOdds, optionsByFace } from './probs.js?v=8';
+import { dossierFor, logCall, vf } from './store.js?v=8';
+import { hash, sleep, plural } from './util.js?v=8';
 
 export const MODELS = {
-  'claude-haiku-5-5': { label: 'Haiku 5.5', input: 0.10, output: 0.50, read: 0.1, minCache: 512 },
-  'claude-sonnet-5-5': { label: 'Sonnet 5.5', input: 2, output: 10, read: 0.05, minCache: 512 },
-  'claude-opus-5-5': { label: 'Opus 5.5', input: 4, output: 20, read: 0.05, minCache: 512 },
+  'claude-haiku-5-5': { label: 'Haiku 5.5', input: 0.10, output: 0.50, read: 0.1, minCache: 512, forcedTool: true },
+  'claude-sonnet-5-5': { label: 'Sonnet 5.5', input: 2, output: 10, read: 0.05, minCache: 512, forcedTool: false, quietThinking: { type: 'between_tools' } },
+  'claude-opus-5-5': { label: 'Opus 5.5', input: 4, output: 20, read: 0.05, minCache: 512, forcedTool: true },
 };
 
 const API_URL = 'https://api.anthropic.com/v1/messages';
@@ -194,7 +194,11 @@ function legal(game, m) {
   return m.action === 'call' || game.calza;
 }
 
-const flags = { noEffort: false };
+const flags = { noEffort: false, noForced: {}, noQuiet: {} };
+
+function canForce(model) {
+  return MODELS[model]?.forcedTool !== false && !flags.noForced[model];
+}
 let lastCallAny = 0;
 const lastCallBot = {};
 
@@ -225,6 +229,16 @@ async function post(body, apiKey) {
       delete body.output_config;
       continue;
     }
+    if (res.status === 400 && body.tool_choice?.type === 'tool' && /tool_choice/i.test(msg)) {
+      flags.noForced[body.model] = true;
+      body.tool_choice = { type: 'auto' };
+      continue;
+    }
+    if (res.status === 400 && body.thinking && /thinking/i.test(msg)) {
+      flags.noQuiet[body.model] = true;
+      delete body.thinking;
+      continue;
+    }
     if ([429, 500, 502, 503, 529].includes(res.status) && attempt < 2) { await sleep(1500 * (attempt + 1)); continue; }
     const err = new Error(`${res.status}: ${msg}`);
     err.status = res.status;
@@ -246,14 +260,17 @@ function buildBody(game, me, settings, mode, userText) {
   const cc = settings.cacheTtl === '1h' ? { type: 'ephemeral', ttl: '1h' } : { type: 'ephemeral' };
   const system = [RULES, persona, dossier].map((text, i) => (bps.has(i + 1) ? { type: 'text', text, cache_control: cc } : { type: 'text', text }));
   const think = settings.effort && settings.effort !== 'off';
+  const model = mode === 'react' ? talkModel(settings) : settings.model;
+  const forced = mode !== 'move-think' && canForce(model);
   const body = {
-    model: mode === 'react' ? talkModel(settings) : settings.model,
-    max_tokens: mode === 'move-think' ? { low: 2000, medium: 4000, high: 8000 }[settings.effort] || 4000 : mode === 'react' ? 160 : 400,
+    model,
+    max_tokens: mode === 'move-think' ? { low: 2000, medium: 4000, high: 8000 }[settings.effort] || 4000 : forced ? (mode === 'react' ? 200 : 400) : 1500,
     tools: TOOLS,
-    tool_choice: mode === 'move-think' ? { type: 'auto' } : { type: 'tool', name: mode === 'react' ? 'react' : 'move' },
+    tool_choice: forced ? { type: 'tool', name: mode === 'react' ? 'react' : 'move' } : { type: 'auto' },
     system,
     messages: [{ role: 'user', content: userText }],
   };
+  if (!forced && mode !== 'move-think' && MODELS[model]?.quietThinking && !flags.noQuiet[model]) body.thinking = MODELS[model].quietThinking;
   if (think && !flags.noEffort) body.output_config = { effort: settings.effort };
   const layers = [[LAYER1_HASH, LAYER1.length], [hash(persona), persona.length], [hash(dossier), dossier.length], [hash(userText), userText.length]];
   return { body, layers };
@@ -281,7 +298,8 @@ async function request(game, me, settings, kind, mode, userText, gid) {
     rec.cr = u.cache_read_input_tokens || 0;
     rec.out = u.output_tokens || 0;
     const tool = (data.content || []).find(c => c.type === 'tool_use' && c.name === (kind === 'react' ? 'react' : 'move'));
-    return { rec, input: tool ? tool.input : null, stop: data.stop_reason };
+    const text = (data.content || []).filter(c => c.type === 'text').map(c => c.text).join(' ').trim();
+    return { rec, input: tool ? tool.input : null, text, stop: data.stop_reason };
   } catch (e) {
     rec.ms = Date.now() - now;
     rec.err = String(e.message || e);
@@ -323,13 +341,9 @@ export async function botMove(game, me, settings, ctx) {
 }
 
 export async function botReact(game, me, eventText, settings, ctx) {
-  try {
-    const { rec, input } = await request(game, me, settings, 'react', 'react', reactText(game, me, eventText, ctx), ctx.gid);
-    logCall(rec);
-    const say = cleanSay(input?.say);
-    return say || null;
-  } catch (e) {
-    if (e.status === 401 || e.status === 403) throw e;
-    return null;
-  }
+  const { rec, input, text } = await request(game, me, settings, 'react', 'react', reactText(game, me, eventText, ctx), ctx.gid);
+  if (!input) rec.noTool = true;
+  logCall(rec);
+  const say = cleanSay(input ? input.say : text.length < 200 ? text : '');
+  return say || null;
 }

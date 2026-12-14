@@ -1,13 +1,13 @@
-import { Game, countMatching } from './engine.js?v=7';
-import { NAMES } from './personas.js?v=7';
-import { botMove, fallbackMove, MODELS, talkModel } from './bot.js?v=7';
-import { Chatter } from './chatter.js?v=7';
-import { getSettings, saveSettings, recordRound, computeStats, statRow, getData, setData, mergeData, resetData, uid, vf } from './store.js?v=7';
-import { cacheReport, strategyLabel } from './report.js?v=7';
-import { sync } from './sync.js?v=7';
-import { bidOdds } from './probs.js?v=7';
-import { esc, sleep, bidPhrase } from './util.js?v=7';
-import { BUILD, BUILT } from './version.js?v=7';
+import { Game, countMatching } from './engine.js?v=8';
+import { NAMES } from './personas.js?v=8';
+import { botMove, fallbackMove, MODELS, talkModel } from './bot.js?v=8';
+import { Chatter } from './chatter.js?v=8';
+import { getSettings, saveSettings, recordRound, computeStats, statRow, getData, setData, mergeData, resetData, uid, vf } from './store.js?v=8';
+import { cacheReport, strategyLabel } from './report.js?v=8';
+import { sync } from './sync.js?v=8';
+import { bidOdds } from './probs.js?v=8';
+import { esc, sleep, bidPhrase } from './util.js?v=8';
+import { BUILD, BUILT } from './version.js?v=8';
 
 const SKINS = {
   tavern: { label: 'Таверна', font: 'family=Alegreya+Sans:wght@400;700;800', theme: '#1f6b45' },
@@ -161,7 +161,23 @@ function backToSetup() {
   renderPick();
 }
 
+function renderQuit() {
+  const b = $('quit-top');
+  b.hidden = !game;
+  b.textContent = quitArmed ? 'Точно бросить?' : game && game.winner !== null ? 'К выбору соперников' : 'Бросить партию';
+  b.classList.toggle('armed', quitArmed);
+}
+
+$('quit-top').addEventListener('click', () => {
+  if (!game) return;
+  if (game.winner !== null || quitArmed) { quitArmed = false; backToSetup(); showTab('game'); return; }
+  quitArmed = true;
+  renderQuit();
+  setTimeout(() => { quitArmed = false; if (game) renderQuit(); }, 4000);
+});
+
 function renderHeaderSub() {
+  renderQuit();
   const tm = talkModel(settings);
   const talk = tm !== settings.model ? `, реплики ${MODELS[tm].label}` : '';
   $('sub').textContent = game ? `${game.players.length} за столом · ${MODELS[settings.model]?.label || settings.model}${talk}` : '';
@@ -213,12 +229,19 @@ async function runLoop() {
   }
 }
 
+let lastErrorToast = 0;
+
 function handleApiError(e) {
   if (e && (e.status === 401 || e.status === 403)) {
     paused = true;
     thinking = null;
     toast('Ключ API не принят. Проверь его в настройках и нажми «Продолжить».', 6000);
     render();
+    return;
+  }
+  if (Date.now() - lastErrorToast > 30000) {
+    lastErrorToast = Date.now();
+    toast(`Реплика не получилась: ${e?.message || e}`, 6000);
   }
 }
 
@@ -268,6 +291,7 @@ function bubble(i, text) {
 
 function render() {
   if (!game) return;
+  renderQuit();
   renderSeats();
   renderBid();
   renderMine();
@@ -386,19 +410,17 @@ function renderControls() {
   }
   if (game.current !== 0) {
     const who = nameOf(game.current);
-    c.innerHTML = `<div class="wait"><span class="wait-text">${thinking === game.current ? `${esc(who)} думает…` : `Ходит ${esc(who)}`}</span>` +
-      `<button type="button" class="quit" data-act="quit">${quitArmed ? 'Точно бросить партию?' : 'Бросить партию'}</button></div>`;
+    c.innerHTML = `<div class="wait"><span class="wait-text">${thinking === game.current ? `${esc(who)} думает…` : `Ходит ${esc(who)}`}</span></div>`;
     return;
   }
   const key = `${gid}|${game.roundNo}|${game.bids.length}`;
   if (sel.key !== key) defaultSelection();
   const total = game.totalDice();
   const mins = [1, 2, 3, 4, 5, 6].map(f => game.minLegal(f)).filter(q => q !== null);
-  const quit = `<button type="button" class="quit" data-act="quit">${quitArmed ? 'Точно бросить партию?' : 'Бросить партию'}</button>`;
   if (!mins.length) {
     c.innerHTML = `<div class="your-turn">Твой ход</div><p class="wait-text">Повышать дальше некуда: остаётся вскрываться.</p>` +
       `<div class="acts"><button type="button" class="main" data-act="call">Не верю</button>` +
-      (game.calza ? `<button type="button" data-act="exact">Ровно</button>` : '') + `</div>${quit}`;
+      (game.calza ? `<button type="button" data-act="exact">Ровно</button>` : '') + `</div>`;
     return;
   }
   const minAny = Math.min(...mins);
@@ -419,7 +441,7 @@ function renderControls() {
     `<div class="fs" role="group" aria-label="Номинал">${fs}</div>` +
     `<div class="acts"><button type="button" class="main" data-act="bid" ${legal ? '' : 'disabled'}>Ставлю ${sel.q}×${die(sel.f, 'xs')}</button>` +
     `<button type="button" data-act="call" ${has ? '' : 'disabled'}>Не верю</button>` +
-    (game.calza ? `<button type="button" data-act="exact" ${has ? '' : 'disabled'}>Ровно</button>` : '') + `</div>` + hint + quit;
+    (game.calza ? `<button type="button" data-act="exact" ${has ? '' : 'disabled'}>Ровно</button>` : '') + `</div>` + hint;
   const row = c.querySelector('.qs');
   const pressed = row && row.querySelector('[aria-pressed=true]');
   if (pressed) row.scrollLeft = pressed.offsetLeft - row.offsetLeft - row.clientWidth / 2 + pressed.offsetWidth / 2;
@@ -464,10 +486,7 @@ $('controls').addEventListener('click', e => {
   else if (act === 'setup') backToSetup();
   else if (act === 'resume') { paused = false; render(); runLoop(); }
   else if (act === 'settings') showTab('settings');
-  else if (act === 'quit') {
-    if (!quitArmed) { quitArmed = true; renderControls(); setTimeout(() => { quitArmed = false; if (game) renderControls(); }, 4000); }
-    else backToSetup();
-  }
+
 });
 
 function eventHtml(e, delay = null) {

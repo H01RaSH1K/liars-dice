@@ -15,7 +15,7 @@ globalThis.fetch = async (url, init) => {
   const body = JSON.parse(init.body);
   const user = body.messages[0].content;
   let input;
-  if (body.tool_choice?.name === 'react') {
+  if (body.tool_choice?.name === 'react' || user.includes('Что произошло:')) {
     input = { say: Math.random() < 0.2 ? '' : `реплика ${reqs}` };
   } else {
     const r = Math.random();
@@ -44,7 +44,8 @@ globalThis.fetch = async (url, init) => {
   usage.input_tokens = cum[blocks.length] + tok(user) - usage.cache_read_input_tokens - usage.cache_creation_input_tokens;
   const fail = false;
   if (fail) return { ok: false, status: 529, json: async () => ({ error: { message: 'overloaded' } }) };
-  return { ok: true, status: 200, json: async () => ({ content: [{ type: 'tool_use', name: body.tool_choice?.name || 'move', input }], usage, stop_reason: 'tool_use' }) };
+  const toolName = user.includes('Что произошло:') ? 'react' : 'move';
+  return { ok: true, status: 200, json: async () => ({ content: [{ type: 'tool_use', name: toolName, input }], usage, stop_reason: 'tool_use' }) };
 };
 
 const { botMove } = await import(root + 'bot.js' + V);
