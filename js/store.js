@@ -33,11 +33,14 @@ export const DEFAULTS = {
   humanName: 'Данила', humanGender: 'm', apiKey: '', model: 'claude-haiku-5-5',
   cacheBps: '123', cacheTtl: '5m', effort: 'medium',
   calza: true, chat: 'normal', hints: false, skin: 'tavern',
-  bots: ['Глеб', 'Аня', 'Вера'], ghToken: '', gistId: '', speed: 700,
+  bots: ['Рокко', 'Ингрид', 'Скарлетт'], ghToken: '', gistId: '', speed: 700,
 };
 
 export function getSettings() {
-  return { ...DEFAULTS, ...load(SETTINGS, {}) };
+  const s = { ...DEFAULTS, ...load(SETTINGS, {}) };
+  const bots = (Array.isArray(s.bots) ? s.bots : []).filter(n => PERSONAS[n]).slice(0, 5);
+  s.bots = bots.length ? bots : [...DEFAULTS.bots];
+  return s;
 }
 export function saveSettings(s) { save(SETTINGS, s); }
 

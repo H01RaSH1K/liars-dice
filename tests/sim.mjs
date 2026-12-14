@@ -51,7 +51,7 @@ const { botMove } = await import(root + 'bot.js');
 const { Chatter } = await import(root + 'chatter.js');
 
 const settings = { ...store.DEFAULTS, apiKey: 'k', effort: 'off', chat: 'high' };
-const pool = ['Глеб', 'Аня', 'Артём', 'Вера', 'Илья', 'Марина', 'Денис', 'Ольга', 'Тимур', 'Лиза'];
+const pool = ['Рокко', 'Ингрид', 'Кэндзи', 'Скарлетт', 'Бруно', 'Изольда', 'Хавьер', 'Яра', 'Казимир', 'Зара'];
 let problems = 0;
 const bad = m => { problems++; if (problems < 15) console.log('PROBLEM:', m); };
 let rounds = 0, fallbacks = 0, exactHits = 0, palificos = 0;
@@ -93,16 +93,16 @@ for (let gi = 0; gi < 40; gi++) {
 const S = store.computeStats();
 const rep = cacheReport();
 console.log(`games 40, rounds ${rounds}, requests ${reqs}, fallbacks ${fallbacks}, exact hits ${exactHits}, palifico rounds ${palificos}`);
-console.log('players with stats:', Object.keys(S).length, 'Глеб row:', JSON.stringify(store.statRow('Глеб', S['Глеб'])));
-console.log('dossier sample:\n' + store.dossierFor(['Глеб', 'Аня']));
-console.log('memorable:', store.memorable(['Глеб', 'Аня', 'Вера'], 'g149', 3));
+console.log('players with stats:', Object.keys(S).length, 'Рокко row:', JSON.stringify(store.statRow('Рокко', S['Рокко'])));
+console.log('dossier sample:\n' + store.dossierFor(['Рокко', 'Ингрид']));
+console.log('memorable:', store.memorable(['Рокко', 'Ингрид', 'Скарлетт'], 'g149', 3));
 console.log('report advice:\n- ' + rep.advice.join('\n- '));
 console.log('best:', rep.best.label, 'current:', rep.current.label);
 console.log('layers:', rep.layers.map(l => `${l.label}: ${l.versions} versions, reuse ${l.reuse.toFixed(1)}`).join(' | '));
 console.log('checks:', JSON.stringify(rep.checks.map(c => ({ l: c.label, n: c.n, err: c.error.toFixed(2) }))));
 
 // ---- chatter director ----
-const g = new Game(['Данила', 'Глеб', 'Аня', 'Тимур'], { calza: true });
+const g = new Game(['Данила', 'Рокко', 'Ингрид', 'Казимир'], { calza: true });
 const said = [];
 const typingLog = [];
 const app = {
@@ -116,13 +116,13 @@ ch.onGameStart();
 g.current = 0;
 g.act(0, 'bid', 3, 4);
 ch.onBid(0);
-ch.onHumanSay('Глеб, ты опять блефуешь?');
+ch.onHumanSay('Рокко, ты опять блефуешь?');
 ch.onHumanSay('всем привет');
 await new Promise(r => setTimeout(r, 9000));
 const stillTyping = new Map();
 for (const [i, on] of typingLog) stillTyping.set(i, on);
 console.log('chatter said:', JSON.stringify(said));
-if (!said.some(([n]) => n === 'Глеб')) bad('Глеб did not answer when addressed');
+if (!said.some(([n]) => n === 'Рокко')) bad('Рокко did not answer when addressed');
 if ([...stillTyping.values()].some(Boolean)) bad('typing indicator stuck');
 const ctx = ch.moveCtx(1);
 console.log('move ctx keys:', Object.keys(ctx), 'talk', ctx.talk, 'mine', ctx.mine.length);
