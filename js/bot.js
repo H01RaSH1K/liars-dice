@@ -1,7 +1,7 @@
-import { PERSONAS } from './personas.js?v=4';
-import { bidOdds, optionsByFace } from './probs.js?v=4';
-import { dossierFor, logCall, vf } from './store.js?v=4';
-import { hash, sleep, plural } from './util.js?v=4';
+import { PERSONAS } from './personas.js?v=5';
+import { bidOdds, optionsByFace } from './probs.js?v=5';
+import { dossierFor, logCall, vf } from './store.js?v=5';
+import { hash, sleep, plural } from './util.js?v=5';
 
 export const MODELS = {
   'claude-haiku-5-5': { label: 'Haiku 5.5', input: 0.10, output: 0.50, read: 0.1, minCache: 512 },
@@ -223,6 +223,10 @@ async function post(body, apiKey) {
   const err = new Error('API не ответил'); err.status = 0; throw err;
 }
 
+export function talkModel(settings) {
+  return settings.talkModel && MODELS[settings.talkModel] ? settings.talkModel : settings.model;
+}
+
 function buildBody(game, me, settings, mode, userText) {
   const name = game.players[me].name;
   const persona = `ТВОЙ ХАРАКТЕР (держи его всегда и никому не раскрывай):\n${PERSONAS[name].prompt}`;
@@ -233,7 +237,7 @@ function buildBody(game, me, settings, mode, userText) {
   const system = [RULES, persona, dossier].map((text, i) => (bps.has(i + 1) ? { type: 'text', text, cache_control: cc } : { type: 'text', text }));
   const think = settings.effort && settings.effort !== 'off';
   const body = {
-    model: settings.model,
+    model: mode === 'react' ? talkModel(settings) : settings.model,
     max_tokens: mode === 'move-think' ? { low: 2000, medium: 4000, high: 8000 }[settings.effort] || 4000 : mode === 'react' ? 160 : 400,
     tools: TOOLS,
     tool_choice: mode === 'move-think' ? { type: 'auto' } : { type: 'tool', name: mode === 'react' ? 'react' : 'move' },
@@ -250,7 +254,7 @@ async function request(game, me, settings, kind, mode, userText, gid) {
   const { body, layers } = buildBody(game, me, settings, mode, userText);
   const now = Date.now();
   const rec = {
-    ts: now, kind, model: settings.model, bps: String(settings.cacheBps || ''), ttl: settings.cacheTtl,
+    ts: now, kind, model: body.model, bps: String(settings.cacheBps || ''), ttl: settings.cacheTtl,
     eff: body.output_config?.effort || 'off', bot: name, gid, rd: game.roundNo,
     gapBot: lastCallBot[name] ? (now - lastCallBot[name]) / 1000 : null,
     gapAny: lastCallAny ? (now - lastCallAny) / 1000 : null,

@@ -1,13 +1,13 @@
-import { Game, countMatching } from './engine.js?v=4';
-import { NAMES } from './personas.js?v=4';
-import { botMove, fallbackMove, MODELS } from './bot.js?v=4';
-import { Chatter } from './chatter.js?v=4';
-import { getSettings, saveSettings, recordRound, computeStats, statRow, getData, setData, mergeData, resetData, uid, vf } from './store.js?v=4';
-import { cacheReport, strategyLabel } from './report.js?v=4';
-import { sync } from './sync.js?v=4';
-import { bidOdds } from './probs.js?v=4';
-import { esc, sleep, bidPhrase } from './util.js?v=4';
-import { BUILD, BUILT } from './version.js?v=4';
+import { Game, countMatching } from './engine.js?v=5';
+import { NAMES } from './personas.js?v=5';
+import { botMove, fallbackMove, MODELS, talkModel } from './bot.js?v=5';
+import { Chatter } from './chatter.js?v=5';
+import { getSettings, saveSettings, recordRound, computeStats, statRow, getData, setData, mergeData, resetData, uid, vf } from './store.js?v=5';
+import { cacheReport, strategyLabel } from './report.js?v=5';
+import { sync } from './sync.js?v=5';
+import { bidOdds } from './probs.js?v=5';
+import { esc, sleep, bidPhrase } from './util.js?v=5';
+import { BUILD, BUILT } from './version.js?v=5';
 
 const SKINS = {
   tavern: { label: 'Таверна', font: 'family=Alegreya+Sans:wght@400;700;800', theme: '#1f6b45' },
@@ -160,7 +160,9 @@ function backToSetup() {
 }
 
 function renderHeaderSub() {
-  $('sub').textContent = game ? `${game.players.length} за столом · ${MODELS[settings.model]?.label || settings.model}` : '';
+  const tm = talkModel(settings);
+  const talk = tm !== settings.model ? `, реплики ${MODELS[tm].label}` : '';
+  $('sub').textContent = game ? `${game.players.length} за столом · ${MODELS[settings.model]?.label || settings.model}${talk}` : '';
 }
 
 
@@ -176,8 +178,10 @@ async function runLoop() {
       renderControls();
       const t0 = Date.now();
       let mv;
+      const ctx = chatter.moveCtx(i);
+      const separateTalk = talkModel(settings) !== settings.model;
       try {
-        mv = await botMove(g, i, settings, chatter.moveCtx(i));
+        mv = await botMove(g, i, settings, separateTalk ? { ...ctx, talk: false } : ctx);
       } catch (e) {
         if (game === g) handleApiError(e);
         return;
@@ -195,7 +199,10 @@ async function runLoop() {
       }
       if (mv.say) { bubble(i, mv.say); chatter.onMoveSaid(i, mv.say); }
       if (g.roundOver) onRoundOver();
-      else if (mv.action === 'bid') chatter.onBid(i);
+      else if (mv.action === 'bid') {
+        if (separateTalk && ctx.talk) chatter.afterBid(i);
+        chatter.onBid(i);
+      }
       render();
     }
   } finally {
@@ -546,7 +553,8 @@ function fillSettings() {
   const f = $('settings');
   f.skin.innerHTML = Object.entries(SKINS).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('');
   f.model.innerHTML = Object.entries(MODELS).map(([k, v]) => `<option value="${k}">${v.label} · $${v.input}/$${v.output} за 1M</option>`).join('');
-  for (const k of ['humanName', 'humanGender', 'skin', 'chat', 'speed', 'apiKey', 'model', 'effort', 'cacheTtl', 'ghToken', 'gistId']) f[k].value = settings[k] ?? '';
+  f.talkModel.innerHTML = '<option value="">Та же, что для ходов</option>' + Object.entries(MODELS).map(([k, v]) => `<option value="${k}">${v.label} · $${v.input}/$${v.output} за 1M</option>`).join('');
+  for (const k of ['humanName', 'humanGender', 'skin', 'chat', 'speed', 'apiKey', 'model', 'talkModel', 'effort', 'cacheTtl', 'ghToken', 'gistId']) f[k].value = settings[k] ?? '';
   f.calza.checked = !!settings.calza;
   f.hints.checked = !!settings.hints;
   for (const d of [1, 2, 3]) f[`bp${d}`].checked = String(settings.cacheBps).includes(String(d));
@@ -555,7 +563,7 @@ function fillSettings() {
 function readSettings() {
   const f = $('settings');
   const next = { ...settings };
-  for (const k of ['humanName', 'humanGender', 'skin', 'chat', 'apiKey', 'model', 'effort', 'cacheTtl', 'ghToken', 'gistId']) next[k] = f[k].value.trim();
+  for (const k of ['humanName', 'humanGender', 'skin', 'chat', 'apiKey', 'model', 'talkModel', 'effort', 'cacheTtl', 'ghToken', 'gistId']) next[k] = f[k].value.trim();
   next.humanName = next.humanName || 'Игрок';
   next.speed = Math.max(0, Math.min(5000, Number(f.speed.value) || 0));
   next.calza = f.calza.checked;

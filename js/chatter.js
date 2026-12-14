@@ -1,8 +1,8 @@
-import { PERSONAS } from './personas.js?v=4';
-import { botReact } from './bot.js?v=4';
-import { getLines, addLine, memorable, vf } from './store.js?v=4';
-import { faceProb, pAtLeast } from './probs.js?v=4';
-import { sleep, mentions, addressesEveryone, weightedPick, bidWords } from './util.js?v=4';
+import { PERSONAS } from './personas.js?v=5';
+import { botReact } from './bot.js?v=5';
+import { getLines, addLine, memorable, vf } from './store.js?v=5';
+import { faceProb, pAtLeast } from './probs.js?v=5';
+import { sleep, mentions, addressesEveryone, weightedPick, bidWords } from './util.js?v=5';
 
 const MOVE_TALK = { off: () => 0, low: t => 0.35 * t, normal: t => 0.65 * t + 0.05, high: t => Math.min(0.95, 0.9 * t + 0.1) };
 const REACT_MULT = { off: 0, low: 0.45, normal: 1, high: 1.5 };
@@ -63,6 +63,17 @@ export class Chatter {
   moveCtx(i) {
     const talk = Math.random() < (MOVE_TALK[this.level()] || MOVE_TALK.normal)(this.talkOf(i));
     return { ...this.ctx(i, talk ? 2 : 0), talk };
+  }
+
+  afterBid(i) {
+    const g = this.g;
+    if (!g || g.roundOver) return;
+    const b = g.lastBid;
+    const round = g.roundNo;
+    const before = g.bids.slice(0, -1).map(x => `${this.name(x.player)} ${x.quantity}×${x.face}`).join(' → ');
+    const me = this.name(i);
+    const text = `Ты только что ${vf(me, 'поставил', 'поставила')} ${b.quantity}×${b.face}.${before ? ` До тебя ставки шли так: ${before}.` : ` Ты ${vf(me, 'открыл', 'открыла')} раунд.`} Следующим ходит ${this.name(g.current)}. Можешь бросить к своей ставке короткую реплику или промолчать.`;
+    this.react(i, text, { delay: 150, priority: true, stale: () => this.g !== g || g.roundNo !== round || g.roundOver });
   }
 
   busy(addressed) {
@@ -226,8 +237,8 @@ export class Chatter {
     parts.push(`На столе оказалось ${r.actual}.`);
     if (r.exact) parts.push(r.success ? `${caller} попадает в точку и возвращает кость.` : `${caller} промахивается и теряет кость.`);
     else parts.push(r.success ? `${bidder} ${vf(bidder, 'блефовал', 'блефовала')} и теряет кость.` : `Ставка была честной, кость теряет ${caller}.`);
-    const own = r.dice[bid.player].filter(d => d === bid.face || (r.wild && bid.face !== 1 && d === 1)).length;
-    parts.push(`Своих подходящих костей у автора ставки было ${own}.`);
+    const fits = d => d === bid.face || (r.wild && bid.face !== 1 && d === 1);
+    parts.push('Подходящих костей у каждого: ' + names.map((n, i) => (r.dice[i].length ? `${n} ${r.dice[i].filter(fits).length}` : null)).filter(Boolean).join(', ') + '.');
     parts.push('Кости всех: ' + names.map((n, i) => (r.dice[i].length ? `${n} ${r.dice[i].join(',')}` : null)).filter(Boolean).join('; ') + '.');
     if (loser !== null) {
       const lp = g.players[r.loser];

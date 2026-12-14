@@ -244,6 +244,8 @@ near(pAtLeast(3, 4, 1 / 3), 0, 'k>n');
   const say = await botReact(g, 1, 'Тест события', s2, { gid: 'G', recent: '', mine: [], moments: [] });
   eq(say, 'Ну-ну, посмотрим.', 'react returns say');
   eq(bodies[2].body.tool_choice, { type: 'tool', name: 'react' }, 'react forced');
+  eq(bodies[1].body.model, 'claude-haiku-5-5', 'moves on move model');
+  eq(bodies[2].body.model, 'claude-sonnet-5-5', 'talk on talk model by default');
   eq(bodies[2].body.output_config, { effort: 'medium' }, 'same effort on react keeps cache');
   eq(JSON.stringify(bodies[2].body.system), JSON.stringify(bodies[1].body.system), 'react shares system prefix with move');
   const calls = store.getData().calls;
