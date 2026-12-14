@@ -16,7 +16,7 @@ globalThis.fetch = async (url, init) => {
   const user = body.messages[0].content;
   let input;
   if (body.tool_choice?.name === 'react' || user.includes('Что произошло:')) {
-    input = { say: Math.random() < 0.2 ? '' : `реплика ${reqs}` };
+    input = { say: Math.random() < 0.2 && !user.includes('обращено к тебе') ? '' : `реплика ${reqs}` };
   } else {
     const r = Math.random();
     const opts = [...user.matchAll(/(\d+)×(\d) (\d+)%/g)].map(m => ({ q: +m[1], f: +m[2], p: +m[3] }));

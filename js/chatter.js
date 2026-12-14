@@ -1,13 +1,14 @@
-import { PERSONAS } from './personas.js?v=8';
-import { botReact } from './bot.js?v=8';
-import { getLines, addLine, memorable, vf } from './store.js?v=8';
-import { faceProb, pAtLeast } from './probs.js?v=8';
-import { sleep, mentions, addressesEveryone, weightedPick, bidWords } from './util.js?v=8';
+import { PERSONAS } from './personas.js?v=9';
+import { botReact } from './bot.js?v=9';
+import { getLines, addLine, memorable, vf } from './store.js?v=9';
+import { faceProb, pAtLeast } from './probs.js?v=9';
+import { sleep, mentions, addressesEveryone, weightedPick, bidWords } from './util.js?v=9';
 
 const MOVE_TALK = { off: () => 0, low: t => 0.35 * t, normal: t => 0.65 * t + 0.05, high: t => Math.min(0.95, 0.9 * t + 0.1) };
 const REACT_MULT = { off: 0, low: 0.45, normal: 1, high: 1.5 };
 const PICKS = { off: 0, low: 1, normal: 2, high: 3 };
 const MAX_INFLIGHT = 3;
+const BID_TALK = /\d|единиц|двой|двоек|трой|троек|четв[её]р|пят[её]р|шест[её]р|блеф|вр[её]шь|серь[её]зн|правд|увер/i;
 
 function minBefore(prev, face, palifico) {
   if (!prev) return 1;
@@ -47,7 +48,8 @@ export class Chatter {
 
   recentTalk() {
     const g = this.g;
-    return g.events.filter(e => e.say).slice(-8).map(e => `- ${g.players[e.player].name}: ${e.say}`).join('\n');
+    const act = e => (e.kind === 'bid' ? ` (ставит ${e.quantity}×${e.face})` : e.kind === 'call' ? (e.exact ? ' (говорит «Ровно»)' : ' (говорит «Не верю»)') : '');
+    return g.events.filter(e => e.say).slice(-8).map(e => `- ${g.players[e.player].name}${act(e)}: ${e.say}`).join('\n');
   }
 
   ctx(i, momentsLimit) {
@@ -70,9 +72,8 @@ export class Chatter {
     if (!g || g.roundOver) return;
     const b = g.lastBid;
     const round = g.roundNo;
-    const before = g.bids.slice(0, -1).map(x => `${this.name(x.player)} ${x.quantity}×${x.face}`).join(' → ');
     const me = this.name(i);
-    const text = `Ты только что ${vf(me, 'поставил', 'поставила')} ${b.quantity}×${b.face}.${before ? ` До тебя ставки шли так: ${before}.` : ` Ты ${vf(me, 'открыл', 'открыла')} раунд.`} Следующим ходит ${this.name(g.current)}. Можешь бросить к своей ставке короткую реплику или промолчать.`;
+    const text = `Ты только что ${vf(me, 'поставил', 'поставила')} ${b.quantity}×${b.face}${g.bids.length === 1 ? ` и ${vf(me, 'открыл', 'открыла')} раунд` : ''}. Можешь бросить к своей ставке короткую реплику или промолчать.`;
     this.react(i, text, { delay: 150, priority: true, stale: () => this.g !== g || g.roundNo !== round || g.roundOver });
   }
 
@@ -217,8 +218,6 @@ export class Chatter {
     if (toOnes) parts.push(`${vf(bn, 'Ушёл', 'Ушла')} в единицы.`);
     if (fromOnes) parts.push(`${vf(bn, 'Вышел', 'Вышла')} из единиц.`);
     if (neutral < 0.2) parts.push(`Если не знать ничьих костей, шанс такой ставки около ${Math.round(neutral * 100)}%.`);
-    parts.push(`Ставки раунда до этого: ${g.bids.slice(0, -1).map(x => `${this.name(x.player)} ${x.quantity}×${x.face}`).join(' → ') || 'не было'}.`);
-    parts.push(`Следующим ходит ${this.name(g.current)}, не ты.`);
     const round = g.roundNo;
     this.react(j, parts.join(' '), { stale: () => this.g !== g || g.roundNo !== round || g.roundOver });
   }
@@ -226,7 +225,11 @@ export class Chatter {
   onReveal(r) {
     const m = this.mult();
     const g = this.g;
-    if (!m) return;
+    const callEv = [...g.events].reverse().find(e => e.kind === 'call');
+    const pool = this.bots();
+    const heard = g.players[r.caller].isHuman && callEv?.say ? mentions(callEv.say, pool.map(i => this.name(i))) : [];
+    const addressed = pool.filter(i => heard.includes(this.name(i))).slice(0, 2);
+    if (!m && !addressed.length) return;
     const names = g.players.map(p => p.name);
     const bid = r.bid;
     const bidder = names[bid.player];
@@ -234,6 +237,7 @@ export class Chatter {
     const loser = r.loser === null ? null : names[r.loser];
     const parts = [`Вскрытие. Последняя ставка: ${bidder} — ${bidWords(bid.quantity, bid.face)}.`];
     parts.push(r.exact ? `${caller} ${vf(caller, 'сказал', 'сказала')} «Ровно».` : `${caller} не ${vf(caller, 'поверил', 'поверила')}.`);
+    if (callEv?.say) parts.push(`При этом ${caller} ${vf(caller, 'сказал', 'сказала')}: ${callEv.say}`);
     parts.push(`На столе оказалось ${r.actual}.`);
     if (r.exact) parts.push(r.success ? `${caller} попадает в точку и возвращает кость.` : `${caller} промахивается и теряет кость.`);
     else parts.push(r.success ? `${bidder} ${vf(bidder, 'блефовал', 'блефовала')} и теряет кость.` : `Ставка была честной, кость теряет ${caller}.`);
@@ -258,15 +262,19 @@ export class Chatter {
       if (i === g.winner) w += 1;
       return w * this.talkOf(i);
     };
-    const pool = this.bots();
-    const k = PICKS[this.level()] ?? 2;
     const gen = this.gen;
     let delay = 500 + Math.random() * 700;
+    for (const i of addressed) {
+      pool.splice(pool.indexOf(i), 1);
+      this.react(i, `${text}\n${caller} ${vf(caller, 'обращался', 'обращалась')} к тебе.`, { delay, addressed: true, priority: true, stale: () => this.gen !== gen });
+      delay += 1400 + Math.random() * 1600;
+    }
+    const k = m ? Math.max(0, (PICKS[this.level()] ?? 2) - addressed.length) : 0;
     for (let n = 0; n < k && pool.length; n++) {
       const i = weightedPick(pool, weight);
       if (i === null) break;
       pool.splice(pool.indexOf(i), 1);
-      const force = n === 0 && m >= 1;
+      const force = n === 0 && m >= 1 && !addressed.length;
       if (force || Math.random() < Math.min(0.95, weight(i) * m * 0.9)) {
         this.react(i, text, { delay, stale: () => this.gen !== gen });
         delay += 1400 + Math.random() * 1600;
@@ -274,19 +282,25 @@ export class Chatter {
     }
   }
 
-  onHumanSay(text) {
+  onHumanSay(text, bid = null) {
     const g = this.g;
     const human = g.players.find(p => p.isHuman).name;
     const pool = this.bots();
     if (!pool.length) return;
     const named = mentions(text, pool.map(i => this.name(i)));
-    let targets = pool.filter(i => named.includes(this.name(i))).slice(0, 2);
-    const addressed = targets.length > 0;
-    if (!addressed) {
+    const targets = pool.filter(i => named.includes(this.name(i))).slice(0, 2);
+    const question = text.includes('?');
+    const lb = g.lastBid;
+    const bidder = !bid && lb && !g.roundOver && !g.players[lb.player].isHuman ? lb.player : null;
+    if (!targets.length) {
       if (this.level() === 'off') return;
-      const n = addressesEveryone(text) ? 2 : 1;
-      const left = [...pool];
-      for (let k = 0; k < n && left.length; k++) {
+      const all = addressesEveryone(text);
+      const left = pool.filter(i => !bid || i !== g.current || pool.length === 1);
+      if (bidder !== null && !all && left.includes(bidder) && (question || BID_TALK.test(text))) {
+        targets.push(bidder);
+        left.splice(left.indexOf(bidder), 1);
+      }
+      while (targets.length < (all ? 2 : 1) && left.length) {
         const i = weightedPick(left, x => this.talkOf(x) + 0.3);
         if (i === null) break;
         left.splice(left.indexOf(i), 1);
@@ -296,8 +310,15 @@ export class Chatter {
     let delay = 500 + Math.random() * 800;
     for (const i of targets) {
       const toYou = named.includes(this.name(i));
-      this.react(i, `${human} ${vf(human, 'написал', 'написала')} за столом: ${text}${toYou ? '\nЭто обращено к тебе.' : ''}`, { delay, addressed: toYou, priority: true, stale: () => this.g !== g });
+      const lines = [bid
+        ? `${human} ${vf(human, 'поставил', 'поставила')} ${bid.quantity}×${bid.face} и ${vf(human, 'сказал', 'сказала')}: ${text}`
+        : `${human} ${vf(human, 'написал', 'написала')} за столом: ${text}`];
+      if (toYou) lines.push('Это обращено к тебе.');
+      else if (i === bidder) lines.push('Последняя ставка твоя, так что это, скорее всего, к тебе.');
+      if (question && (toYou || i === bidder)) lines.push('Это вопрос: ответь на него.');
+      this.react(i, lines.join('\n'), { delay, addressed: toYou || i === bidder, priority: true, stale: () => this.g !== g });
       delay += 1500 + Math.random() * 1500;
     }
   }
+
 }

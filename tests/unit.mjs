@@ -298,5 +298,85 @@ near(pAtLeast(3, 4, 1 / 3), 0, 'k>n');
   eq(seen[1].tool_choice, { type: 'auto' }, 'switched to auto after rejection');
 }
 
+{
+  const { extractSay, cleanSay } = await import(root + 'bot.js' + V);
+  const ex = t => cleanSay(extractSay(t, 'Зара'));
+  eq(ex('react say: Ну что ты, не наговаривай на себя... хотя да.'), 'Ну что ты, не наговаривай на себя... хотя да.', 'pseudo call prefix stripped');
+  eq(ex('react\nsay: Ну что ты.'), 'Ну что ты.', 'multiline pseudo call');
+  eq(ex('Зара: Ну и ну.'), 'Ну и ну.', 'own name prefix stripped');
+  eq(ex('{"say": "Смело"}'), 'Смело', 'json say');
+  eq(ex('react({"say": "Смело"})'), 'Смело', 'call-style json say');
+  eq(ex('<say>Ну-ну</say>'), 'Ну-ну', 'tagged say');
+  eq(ex('Данила подкалывает. Отвечу коротко.\n\nНу что ты, держись.'), 'Ну что ты, держись.', 'reasoning before reply dropped');
+  eq(ex('Ну что ты, держись.\n\n(Зара усмехается)'), 'Ну что ты, держись.', 'stage direction line dropped');
+  eq(ex('*усмехается* Ну-ну, посмотрим)'), 'Ну-ну, посмотрим)', 'inline stage direction dropped');
+  eq(ex('**Ну что ты**'), 'Ну что ты', 'bold kept as text');
+  eq(ex('(молчит)'), '', 'silence');
+  eq(ex('Смешно :)'), 'Смешно :)', 'smiley kept');
+  eq(ex('Ага: держи карман шире'), 'Ага: держи карман шире', 'colon inside speech kept');
+}
+
+{
+  const seen = [];
+  globalThis.fetch = async (url, init) => {
+    seen.push(JSON.parse(init.body));
+    return { ok: true, status: 200, json: async () => ({ content: [{ type: 'text', text: 'react say: Ну что ты, не наговаривай на себя.' }], usage: { input_tokens: 5, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 3 }, stop_reason: 'end_turn' }) };
+  };
+  const { botReact } = await import(root + 'bot.js' + V);
+  const g = mk(['Данила', 'Казимир', 'Рокко'], [[2, 5], [6, 6, 1], [3, 4]]);
+  g.act(0, 'bid', 2, 3);
+  g.act(1, 'bid', 4, 6);
+  const ctx = { gid: 'G', recent: '', mine: [], moments: [], addressed: true };
+  const say = await botReact(g, 1, 'Данила написал за столом: 4 шестёрки на 4 костях?', { ...store.DEFAULTS, apiKey: 'k' }, ctx);
+  eq(say, 'Ну что ты, не наговаривай на себя.', 'pseudo call text cleaned');
+  const msg = seen[0].messages[0].content;
+  ok(msg.includes('Твои кости: 6, 6, 1.'), 'react sees own dice');
+  ok(msg.includes('Ставки в раунде: Данила 2×3 → ты 4×6.'), 'react sees round bids');
+  ok(msg.includes('Текущая ставка 4×6 твоя: у тебя подходящих 3'), 'react knows own bid and matches');
+  ok(msg.includes('Сейчас ходит Рокко.'), 'react knows who moves');
+  ok(msg.includes('по существу'), 'addressed asks for substance');
+  g.roundOver = true;
+  await botReact(g, 1, 'Вскрытие.', { ...store.DEFAULTS, apiKey: 'k' }, { ...ctx, addressed: false });
+  ok(!seen[1].messages[0].content.includes('Твои кости'), 'no stale dice after round');
+}
+
+{
+  const { Chatter } = await import(root + 'chatter.js' + V);
+  const g = mk(['Данила', 'Рокко', 'Казимир', 'Ингрид'], [[2, 5], [3, 4, 4], [6, 6, 1], [2, 2]]);
+  const st = { ...store.DEFAULTS, chat: 'normal' };
+  const ch = new Chatter({ game: () => g, settings: () => st, gid: () => 'G', onTyping() {}, onSay() {}, onError() {} });
+  const calls = [];
+  ch.react = (i, text, opts) => calls.push({ who: g.players[i].name, text, opts });
+  g.act(0, 'bid', 2, 3);
+  g.act(1, 'bid', 2, 4);
+  g.act(2, 'bid', 4, 6);
+  g.events.push({ kind: 'say', player: 0, say: '4 шестёрки на 4 костях?', round: 1 });
+  for (let n = 0; n < 20; n++) ch.onHumanSay('4 шестёрки на 4 костях?');
+  ok(calls.every(c => c.who === 'Казимир'), 'unnamed question goes to last bidder: ' + [...new Set(calls.map(c => c.who))]);
+  ok(calls.every(c => c.opts.addressed && c.text.includes('Последняя ставка твоя') && c.text.includes('Это вопрос')), 'bidder told it is about the bid');
+  calls.length = 0;
+  ch.onHumanSay('Ингрид, а ты что думаешь?');
+  eq(calls.map(c => c.who), ['Ингрид'], 'named bot answers instead of bidder');
+  ok(calls[0].text.includes('Это обращено к тебе.') && calls[0].text.includes('Это вопрос'), 'named question flagged');
+  calls.length = 0;
+  ch.onHumanSay('Рокко, Ингрид, привет');
+  eq(calls.map(c => c.who).sort(), ['Ингрид', 'Рокко'], 'two named bots');
+  ok(ch.recentTalk().includes('- Данила: 4 шестёрки на 4 костях?'), 'plain talk in history');
+  g.events.push({ kind: 'bid', player: 3, quantity: 5, face: 6, say: 'Держи' });
+  ok(ch.recentTalk().includes('- Ингрид (ставит 5×6): Держи'), 'move shown with remark in history');
+
+  const g2 = mk(['Данила', 'Рокко', 'Казимир'], [[6, 6], [3, 4], [2, 5]]);
+  const ch2 = new Chatter({ game: () => g2, settings: () => ({ ...st, chat: 'off' }), gid: () => 'G', onTyping() {}, onSay() {}, onError() {} });
+  const c2 = [];
+  ch2.react = (i, text, opts) => c2.push({ who: g2.players[i].name, text, opts });
+  g2.act(0, 'bid', 2, 3);
+  g2.act(1, 'bid', 3, 3);
+  g2.act(2, 'bid', 4, 3);
+  const r2 = g2.act(0, 'call', undefined, undefined, 'Рокко, врёшь же');
+  ch2.onReveal(r2);
+  eq(c2.map(c => c.who), ['Рокко'], 'call remark addresses named bot even with chat off');
+  ok(c2[0]?.text.includes('Данила обращался к тебе.') && c2[0]?.text.includes('При этом Данила сказал: Рокко, врёшь же') && c2[0]?.opts.addressed, 'addressed reveal text');
+}
+
 console.log(`\n${passes} passed, ${fails} failed`);
 process.exit(fails ? 1 : 0);

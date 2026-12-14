@@ -1,7 +1,7 @@
-import { countMatching } from './engine.js?v=8';
-import { faceProb, pAtLeast } from './probs.js?v=8';
-import { bidWords } from './util.js?v=8';
-import { PERSONAS } from './personas.js?v=8';
+import { countMatching } from './engine.js?v=9';
+import { faceProb, pAtLeast } from './probs.js?v=9';
+import { bidWords } from './util.js?v=9';
+import { PERSONAS } from './personas.js?v=9';
 
 const KEY = 'ld-data';
 const SETTINGS = 'ld-settings';

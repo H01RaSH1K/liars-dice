@@ -1,13 +1,13 @@
-import { Game, countMatching } from './engine.js?v=8';
-import { NAMES } from './personas.js?v=8';
-import { botMove, fallbackMove, MODELS, talkModel } from './bot.js?v=8';
-import { Chatter } from './chatter.js?v=8';
-import { getSettings, saveSettings, recordRound, computeStats, statRow, getData, setData, mergeData, resetData, uid, vf } from './store.js?v=8';
-import { cacheReport, strategyLabel } from './report.js?v=8';
-import { sync } from './sync.js?v=8';
-import { bidOdds } from './probs.js?v=8';
-import { esc, sleep, bidPhrase } from './util.js?v=8';
-import { BUILD, BUILT } from './version.js?v=8';
+import { Game, countMatching } from './engine.js?v=9';
+import { NAMES } from './personas.js?v=9';
+import { botMove, fallbackMove, MODELS, talkModel } from './bot.js?v=9';
+import { Chatter } from './chatter.js?v=9';
+import { getSettings, saveSettings, recordRound, computeStats, statRow, getData, setData, mergeData, resetData, uid, vf } from './store.js?v=9';
+import { cacheReport, strategyLabel } from './report.js?v=9';
+import { sync } from './sync.js?v=9';
+import { bidOdds } from './probs.js?v=9';
+import { esc, sleep, bidPhrase } from './util.js?v=9';
+import { BUILD, BUILT } from './version.js?v=9';
 
 const SKINS = {
   tavern: { label: 'Таверна', font: 'family=Alegreya+Sans:wght@400;700;800', theme: '#1f6b45' },
@@ -143,6 +143,9 @@ function newGame() {
   for (const k of Object.keys(bubbles)) delete bubbles[k];
   renderedEvents = 0;
   $('log').innerHTML = '';
+  stick = true;
+  unseen = 0;
+  $('jump').hidden = true;
   $('setup').hidden = true;
   $('table').hidden = false;
   renderHeaderSub();
@@ -270,17 +273,34 @@ function nextRound() {
 
 function humanAct(action) {
   if (!game || game.roundOver || game.current !== 0) return;
+  const input = $('chat-text');
+  const say = input.value.trim().slice(0, 200);
   try {
-    game.act(0, action, sel.q, sel.f);
+    game.act(0, action, sel.q, sel.f, say || undefined);
   } catch (e) {
     toast(e.message);
     return;
   }
+  if (say) {
+    input.value = '';
+    syncSayHint();
+    bubble(0, say);
+    stick = true;
+  }
   if (game.roundOver) onRoundOver();
-  else if (action === 'bid') chatter.onBid(0);
+  else if (action === 'bid') {
+    if (say) chatter.onHumanSay(say, game.lastBid);
+    else chatter.onBid(0);
+  }
   render();
   runLoop();
 }
+
+function syncSayHint() {
+  $('controls').classList.toggle('with-say', !!$('chat-text').value.trim());
+}
+
+$('chat-text').addEventListener('input', syncSayHint);
 
 function bubble(i, text) {
   bubbles[i] = { text, ts: Date.now() };
@@ -392,6 +412,8 @@ function defaultSelection() {
 function renderControls() {
   const c = $('controls');
   if (!game) return;
+  $('chat-text').placeholder = 'Сказать что-нибудь за столом…';
+  syncSayHint();
   if (game.winner !== null) {
     c.innerHTML = revealHtml() +
       `<div class="row-btns"><button type="button" class="main" data-act="again">Ещё партию</button><button type="button" data-act="setup">Другие соперники</button></div>`;
@@ -436,6 +458,8 @@ function renderControls() {
     if (legal) parts.push(`твоя ${sel.q}×${sel.f} — ${Math.round(bidOdds(game, 0, sel.q, sel.f).true * 100)}%`);
     if (parts.length) hint = `<p class="hint">Подсказка: ${parts.join(', ')}.</p>`;
   }
+  hint += '<p class="say-hint">Текст из поля «Сказать» уйдёт вместе с ходом.</p>';
+  $('chat-text').placeholder = 'Реплика к ходу или просто сказать…';
   c.innerHTML = `<div class="your-turn">Твой ход${game.palifico ? ' · палифико' : ''}</div>` +
     `<div class="qs" role="group" aria-label="Количество">${qs.join('')}</div>` +
     `<div class="fs" role="group" aria-label="Номинал">${fs}</div>` +
@@ -507,10 +531,31 @@ function eventHtml(e, delay = null) {
   }
 }
 
+let stick = true;
+let programmaticScroll = 0;
+let unseen = 0;
+
+function toBottom() {
+  const feed = $('feed');
+  programmaticScroll = Date.now();
+  feed.scrollTop = feed.scrollHeight;
+  unseen = 0;
+  $('jump').hidden = true;
+}
+
+$('feed').addEventListener('scroll', () => {
+  if (Date.now() - programmaticScroll < 150) return;
+  const feed = $('feed');
+  stick = feed.scrollHeight - feed.scrollTop - feed.clientHeight < 60;
+  if (stick) { unseen = 0; $('jump').hidden = true; }
+}, { passive: true });
+
+$('jump').addEventListener('click', () => { stick = true; toBottom(); });
+
+new ResizeObserver(() => { if (stick) toBottom(); }).observe($('log'));
+
 function renderLog() {
   if (!game) return;
-  const feed = $('feed');
-  const near = feed.scrollHeight - feed.scrollTop - feed.clientHeight < 120;
   const fresh = renderedEvents > 0 || game.events.length < 3;
   let html = '';
   let k = 0;
@@ -522,7 +567,12 @@ function renderLog() {
   }
   if (!html) return;
   $('log').insertAdjacentHTML('beforeend', html);
-  if (near) feed.scrollTo({ top: feed.scrollHeight, behavior: 'smooth' });
+  if (stick) toBottom();
+  else {
+    unseen += k || 1;
+    $('jump').textContent = `Новые сообщения (${unseen}) ↓`;
+    $('jump').hidden = false;
+  }
   renderSeats();
 }
 
@@ -532,8 +582,10 @@ $('chat').addEventListener('submit', e => {
   const text = input.value.trim();
   if (!text || !game) return;
   input.value = '';
+  syncSayHint();
   game.events.push({ kind: 'say', player: 0, say: text, round: game.roundNo });
   bubble(0, text);
+  stick = true;
   renderLog();
   chatter.onHumanSay(text);
 });
