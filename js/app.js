@@ -1,12 +1,13 @@
-import { Game, countMatching } from './engine.js';
-import { NAMES } from './personas.js';
-import { botMove, fallbackMove, MODELS } from './bot.js';
-import { Chatter } from './chatter.js';
-import { getSettings, saveSettings, recordRound, computeStats, statRow, getData, setData, mergeData, resetData, uid, vf } from './store.js';
-import { cacheReport, strategyLabel } from './report.js';
-import { sync } from './sync.js';
-import { bidOdds } from './probs.js';
-import { esc, sleep, bidPhrase } from './util.js';
+import { Game, countMatching } from './engine.js?v=4';
+import { NAMES } from './personas.js?v=4';
+import { botMove, fallbackMove, MODELS } from './bot.js?v=4';
+import { Chatter } from './chatter.js?v=4';
+import { getSettings, saveSettings, recordRound, computeStats, statRow, getData, setData, mergeData, resetData, uid, vf } from './store.js?v=4';
+import { cacheReport, strategyLabel } from './report.js?v=4';
+import { sync } from './sync.js?v=4';
+import { bidOdds } from './probs.js?v=4';
+import { esc, sleep, bidPhrase } from './util.js?v=4';
+import { BUILD, BUILT } from './version.js?v=4';
 
 const SKINS = {
   tavern: { label: 'Таверна', font: 'family=Alegreya+Sans:wght@400;700;800', theme: '#1f6b45' },
@@ -78,7 +79,6 @@ function showTab(t) {
   if (t === 'settings') fillSettings();
 }
 
-/* ---------- setup ---------- */
 
 function renderPick() {
   $('pick').innerHTML = NAMES.map(n => {
@@ -101,10 +101,30 @@ $('pick').addEventListener('click', e => {
   renderPick();
 });
 
+function shuffleOpponents() {
+  const count = settings.bots.length || 2 + Math.floor(Math.random() * 4);
+  const pool = [...NAMES];
+  for (let k = pool.length - 1; k > 0; k--) {
+    const j = Math.floor(Math.random() * (k + 1));
+    [pool[k], pool[j]] = [pool[j], pool[k]];
+  }
+  settings.bots = pool.slice(0, count);
+  saveSettings(settings);
+  renderPick();
+}
+
+$('shuffle').addEventListener('click', () => { setupWarn(''); shuffleOpponents(); });
+
+$('random-each').addEventListener('change', e => {
+  settings = { ...settings, randomEach: e.target.checked };
+  saveSettings(settings);
+});
+
 $('start').addEventListener('click', () => {
   const human = settings.humanName.trim() || 'Игрок';
   if (!settings.apiKey) { setupWarn('Сначала впиши ключ Claude API в настройках.'); showTab('settings'); return; }
-  if (!settings.bots.length) { setupWarn('Выбери хотя бы одного соперника.'); return; }
+  if (settings.randomEach) shuffleOpponents();
+  if (!settings.bots.length) { setupWarn('Выбери хотя бы одного соперника или нажми «Случайный состав».'); return; }
   if (settings.bots.includes(human)) { setupWarn('Твоё имя совпадает с именем соперника, поменяй его в настройках.'); return; }
   newGame();
 });
@@ -143,7 +163,6 @@ function renderHeaderSub() {
   $('sub').textContent = game ? `${game.players.length} за столом · ${MODELS[settings.model]?.label || settings.model}` : '';
 }
 
-/* ---------- game loop ---------- */
 
 async function runLoop() {
   if (!game || loopGame === game) return;
@@ -237,7 +256,6 @@ function bubble(i, text) {
   setTimeout(renderSeats, 9200);
 }
 
-/* ---------- rendering ---------- */
 
 function render() {
   if (!game) return;
@@ -424,7 +442,7 @@ $('controls').addEventListener('click', e => {
   if (act === 'bid' || act === 'call' || act === 'exact') humanAct(act);
   else if (act === 'next') nextRound();
   else if (act === 'watch') { watching = !watching; renderControls(); if (watching) scheduleNext(); }
-  else if (act === 'again') newGame();
+  else if (act === 'again') { if (settings.randomEach) shuffleOpponents(); newGame(); }
   else if (act === 'setup') backToSetup();
   else if (act === 'resume') { paused = false; render(); runLoop(); }
   else if (act === 'settings') showTab('settings');
@@ -473,7 +491,6 @@ $('chat').addEventListener('submit', e => {
   chatter.onHumanSay(text);
 });
 
-/* ---------- stats ---------- */
 
 const money = x => (x >= 0.1 ? `$${x.toFixed(2)}` : x >= 0.001 ? `$${x.toFixed(4)}` : `$${x.toFixed(6)}`);
 const pct = x => `${Math.round(x * 100)}%`;
@@ -524,7 +541,6 @@ $('cache-sims').addEventListener('click', e => {
   renderStats();
 });
 
-/* ---------- settings ---------- */
 
 function fillSettings() {
   const f = $('settings');
@@ -634,6 +650,14 @@ $('reset').addEventListener('click', () => {
 
 document.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => showTab(b.dataset.tab)));
 
+function renderBuild() {
+  $('build').textContent = `сборка ${BUILD}`;
+  $('build').title = `Сборка ${BUILD} от ${BUILT}`;
+  $('build-info').textContent = `Сборка ${BUILD} от ${BUILT}.`;
+}
+
 applySkin();
+renderBuild();
 renderPick();
+$('random-each').checked = !!settings.randomEach;
 if (settings.ghToken) autoSync();

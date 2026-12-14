@@ -1,11 +1,12 @@
-// Full-game simulation with a mocked Claude API: stresses engine, bot parsing, fallbacks, stats and the table-talk director.
 const mem = new Map();
 globalThis.localStorage = { getItem: k => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: k => mem.delete(k) };
 
 const root = new URL('../js/', import.meta.url).href;
-const { Game } = await import(root + 'engine.js');
-const store = await import(root + 'store.js');
-const { cacheReport } = await import(root + 'report.js');
+const { BUILD } = await import(root + 'version.js');
+const V = '?v=' + BUILD;
+const { Game } = await import(root + 'engine.js' + V);
+const store = await import(root + 'store.js' + V);
+const { cacheReport } = await import(root + 'report.js' + V);
 
 let reqs = 0;
 const cacheSeen = new Map();
@@ -27,7 +28,6 @@ globalThis.fetch = async (url, init) => {
     else if (opts.length) { const o = opts[Math.floor(Math.random() * opts.length)]; input = { action: 'bid', quantity: o.q, face: o.f, say: Math.random() < 0.5 ? 'ну-ка' : '' }; }
     else input = { action: 'call' };
   }
-  // emulate API cache semantics: blocks = [tools+rules, persona, dossier], then user message
   const tok = t => Math.ceil(t.length / 2.5);
   const blocks = body.system.map((b, i) => ({ t: tok((i === 0 ? JSON.stringify(body.tools) : '') + b.text), bp: !!b.cache_control, ttl: b.cache_control?.ttl === '1h' ? 3600e3 : 300e3, key: b.text }));
   const cum = [0];
@@ -47,8 +47,8 @@ globalThis.fetch = async (url, init) => {
   return { ok: true, status: 200, json: async () => ({ content: [{ type: 'tool_use', name: body.tool_choice?.name || 'move', input }], usage, stop_reason: 'tool_use' }) };
 };
 
-const { botMove } = await import(root + 'bot.js');
-const { Chatter } = await import(root + 'chatter.js');
+const { botMove } = await import(root + 'bot.js' + V);
+const { Chatter } = await import(root + 'chatter.js' + V);
 
 const settings = { ...store.DEFAULTS, apiKey: 'k', effort: 'off', chat: 'high' };
 const pool = ['Рокко', 'Ингрид', 'Кэндзи', 'Скарлетт', 'Бруно', 'Изольда', 'Хавьер', 'Яра', 'Казимир', 'Зара'];
@@ -101,7 +101,6 @@ console.log('best:', rep.best.label, 'current:', rep.current.label);
 console.log('layers:', rep.layers.map(l => `${l.label}: ${l.versions} versions, reuse ${l.reuse.toFixed(1)}`).join(' | '));
 console.log('checks:', JSON.stringify(rep.checks.map(c => ({ l: c.label, n: c.n, err: c.error.toFixed(2) }))));
 
-// ---- chatter director ----
 const g = new Game(['Данила', 'Рокко', 'Ингрид', 'Казимир'], { calza: true });
 const said = [];
 const typingLog = [];

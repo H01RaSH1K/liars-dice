@@ -1,5 +1,5 @@
-import { getData, getSettings } from './store.js';
-import { MODELS } from './bot.js';
+import { getData, getSettings } from './store.js?v=4';
+import { MODELS } from './bot.js?v=4';
 
 const BP_NAMES = { 1: 'правила', 2: 'характер', 3: 'досье' };
 const LAYER_LABELS = ['Правила и инструменты', 'Характер', 'Досье', 'Описание хода'];

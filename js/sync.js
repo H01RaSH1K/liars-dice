@@ -1,4 +1,4 @@
-import { getData, setData, mergeData, getSettings, saveSettings } from './store.js';
+import { getData, setData, mergeData, getSettings, saveSettings } from './store.js?v=4';
 
 const FILE = 'liars-dice-data.json';
 const API = 'https://api.github.com/gists';

@@ -1,4 +1,3 @@
-// Unit tests for engine, probabilities, stats, simulator and bot request building.
 const mem = new Map();
 globalThis.localStorage = {
   getItem: k => (mem.has(k) ? mem.get(k) : null),
@@ -7,10 +6,12 @@ globalThis.localStorage = {
 };
 
 const root = new URL('../js/', import.meta.url).href;
-const { Game, countMatching } = await import(root + 'engine.js');
-const { pAtLeast, pExactly, bidOdds, optionsByFace } = await import(root + 'probs.js');
-const store = await import(root + 'store.js');
-const { simulate } = await import(root + 'report.js');
+const { BUILD } = await import(root + 'version.js');
+const V = '?v=' + BUILD;
+const { Game, countMatching } = await import(root + 'engine.js' + V);
+const { pAtLeast, pExactly, bidOdds, optionsByFace } = await import(root + 'probs.js' + V);
+const store = await import(root + 'store.js' + V);
+const { simulate } = await import(root + 'report.js' + V);
 
 let fails = 0, passes = 0;
 function ok(cond, msg) { if (cond) passes++; else { fails++; console.log('FAIL:', msg); } }
@@ -30,7 +31,6 @@ function mk(names = ['H', 'A', 'B'], dice) {
   return g;
 }
 
-// ---- legality ----
 {
   const g = mk(['H', 'A', 'B'], [[1, 2, 3, 4, 5], [2, 2, 3, 6, 6], [1, 1, 4, 5, 6]]);
   ok(!g.isLegalBid(1, 1), 'opening on ones illegal');
@@ -67,7 +67,6 @@ function mk(names = ['H', 'A', 'B'], dice) {
   eq(g.countOnTable(4), 2, 'palifico ones not wild');
 }
 
-// ---- resolve: call, bid true ----
 {
   const g = mk(['H', 'A', 'B'], [[1, 2, 3, 4, 5], [2, 2, 3, 6, 6], [1, 1, 4, 5, 6]]);
   g.act(0, 'bid', 5, 2);
@@ -77,14 +76,12 @@ function mk(names = ['H', 'A', 'B'], dice) {
   eq(g.players[1].diceCount, 4, 'caller lost a die');
   eq(g.result.starter, 1, 'loser starts');
 }
-// ---- resolve: call, bid false ----
 {
   const g = mk(['H', 'A', 'B'], [[1, 2, 3, 4, 5], [2, 2, 3, 6, 6], [1, 1, 4, 5, 6]]);
   g.act(0, 'bid', 7, 2);
   g.act(1, 'call');
   eq(g.result.loser, 0, 'bidder loses when bid false');
 }
-// ---- exact ----
 {
   const g = mk(['H', 'A', 'B'], [[1, 2, 3, 4], [2, 2, 3, 6, 6], [1, 1, 4, 5, 6]]);
   g.act(0, 'bid', 5, 2);
@@ -109,7 +106,6 @@ function mk(names = ['H', 'A', 'B'], dice) {
   g.act(1, 'exact');
   eq(g.players[1].diceCount, 5, 'exact hit regains die');
 }
-// ---- palifico triggers once, elimination, winner, starter skip ----
 {
   const g = mk(['H', 'A', 'B'], [[2, 3], [4], [5, 5]]);
   g.act(0, 'bid', 1, 6);
@@ -143,7 +139,6 @@ function mk(names = ['H', 'A', 'B'], dice) {
   eq(g.winner, 1, 'A wins');
   ok(!g.players[1].hadPalifico, 'A started at 1 die without losing, so no palifico flag');
 }
-// ---- second time at one die: no palifico ----
 {
   const g = mk(['H', 'A', 'B'], [[2, 3], [4, 4, 4], [5, 5, 5]]);
   g.players[0].hadPalifico = true;
@@ -152,7 +147,6 @@ function mk(names = ['H', 'A', 'B'], dice) {
   eq(g.result.palificoNext, false, 'palifico only once');
 }
 
-// ---- probabilities ----
 near(pAtLeast(5, 3, 1 / 3), 0.20987654320987656, 'P(>=3 of 5, 1/3)');
 near(pAtLeast(4, 2, 1 / 6), 0.13194444444444445, 'P(>=2 of 4, 1/6)');
 near(pExactly(5, 2, 1 / 3), 0.32921810699588477, 'P(=2 of 5, 1/3)');
@@ -169,7 +163,6 @@ near(pAtLeast(3, 4, 1 / 3), 0, 'k>n');
   ok(opts.filter(x => x.f === 4).length >= 2, 'several points for fours');
 }
 
-// ---- stats & dossier ----
 {
   const g = mk(['Данила', 'Рокко', 'Ингрид'], [[1, 2, 3, 4, 5], [2, 2, 3, 6, 6], [1, 1, 4, 5, 6]]);
   g.act(0, 'bid', 3, 2);
@@ -194,10 +187,8 @@ near(pAtLeast(3, 4, 1 / 3), 0, 'k>n');
   eq(merged.rounds.map(r => r.id), ['b', 'a'], 'merge dedup + sort');
 }
 
-// ---- simulator ----
 {
   const L = (a, b, c, d) => [[a, 2000], [b, 1000], [c, 500], [d, 500]];
-  // total 4000 tokens; chars 4000 -> 1 token/char
   const base = { model: 'claude-haiku-5-5', in: 4000, cw: 0, cr: 0, out: 50, bps: '', ttl: '5m' };
   const calls = [
     { ...base, ts: 0, L: L('R', 'P1', 'D1', 's1') },
@@ -209,7 +200,6 @@ near(pAtLeast(3, 4, 1 / 3), 0, 'k>n');
   const none = simulate(calls, '', '5m');
   near(none.cost, (4 * 4000 * M) / 1e6, 'no cache cost');
   const s12 = simulate(calls, '12', '5m');
-  // c1: write 3000. c2: read 3000. c3: read 2000 (R), write 1000 (P2). c4 (400s later): R expired? R refreshed at c3 (20s) -> exp 320s < 420s => miss; P1 exp 310s => miss; write 3000.
   const expected = (1000 * M + 3000 * M * 1.25 + 1000 * M + 3000 * M * 0.1 + 1000 * M + 2000 * M * 0.1 + 1000 * M * 1.25 + 1000 * M + 3000 * M * 1.25) / 1e6;
   near(s12.cost, expected, 'sim 12/5m');
   const s12h = simulate(calls, '12', '1h');
@@ -220,7 +210,6 @@ near(pAtLeast(3, 4, 1 / 3), 0, 'k>n');
   near(sShort.cost, (400 * M) / 1e6, 'below min cache = plain');
 }
 
-// ---- bot request building ----
 {
   const bodies = [];
   globalThis.fetch = async (url, init) => {
@@ -230,7 +219,7 @@ near(pAtLeast(3, 4, 1 / 3), 0, 'k>n');
     const input = forced === 'react' ? { say: 'Ну-ну, посмотрим.' } : { action: 'bid', quantity: 99, face: 3, say: 'Держись!' };
     return { ok: true, status: 200, json: async () => ({ content: [{ type: 'tool_use', name: forced, input }], usage: { input_tokens: 300, cache_creation_input_tokens: 1500, cache_read_input_tokens: 0, output_tokens: 40 }, stop_reason: 'tool_use' }) };
   };
-  const { botMove, botReact } = await import(root + 'bot.js');
+  const { botMove, botReact } = await import(root + 'bot.js' + V);
   const g = mk(['Данила', 'Рокко', 'Ингрид'], [[1, 2, 3, 4, 5], [2, 2, 3, 6, 6], [1, 1, 4, 5, 6]]);
   g.current = 1;
   const settings = { ...store.DEFAULTS, apiKey: 'k', cacheBps: '123', cacheTtl: '5m', effort: 'off' };

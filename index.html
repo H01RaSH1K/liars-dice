@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link id="font" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;700;800&display=swap">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=4">
 <script>try{var s=JSON.parse(localStorage.getItem('ld-settings')||'{}');if(s.skin)document.documentElement.dataset.skin=s.skin}catch(e){}</script>
 </head>
 <body>
@@ -18,6 +18,7 @@
   <div class="brand">
     <h1>Кости лжеца</h1>
     <span class="sub" id="sub"></span>
+    <span class="build" id="build"></span>
   </div>
   <nav class="tabs">
     <button type="button" data-tab="game" aria-pressed="true">Игра</button>
@@ -33,7 +34,12 @@
       <h2>Новая партия</h2>
       <p class="muted">Выбери от 1 до 5 соперников, они сядут за стол в порядке выбора. Характер у каждого постоянный, а досье на всех копится от партии к партии.</p>
       <div id="pick" class="chips"></div>
-      <div class="row-btns"><button type="button" id="start" class="main">Начать</button></div>
+      <div class="row-btns">
+        <button type="button" id="start" class="main">Начать</button>
+        <button type="button" id="shuffle">Случайный состав</button>
+      </div>
+      <label class="check-line"><input type="checkbox" id="random-each"> Новый случайный состав в каждой партии</label>
+      <p class="muted small">Число соперников берётся из текущего выбора, а если никто не выбран — от 2 до 5 наугад.</p>
       <p id="setup-warn" class="warn"></p>
     </div>
 
@@ -136,11 +142,12 @@
         <button type="button" id="reset" class="danger">Стереть статистику</button>
       </div>
       <textarea id="io" rows="4" placeholder="Сюда вставь скопированные данные и нажми «Добавить из поля ниже»" aria-label="Данные для переноса"></textarea>
+      <p class="muted" id="build-info"></p>
     </form>
   </section>
 </main>
 
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
-<script type="module" src="js/app.js"></script>
+<script type="module" src="js/app.js?v=4"></script>
 </body>
 </html>

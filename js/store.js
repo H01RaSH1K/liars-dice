@@ -1,7 +1,7 @@
-import { countMatching } from './engine.js';
-import { faceProb, pAtLeast } from './probs.js';
-import { bidWords } from './util.js';
-import { PERSONAS } from './personas.js';
+import { countMatching } from './engine.js?v=4';
+import { faceProb, pAtLeast } from './probs.js?v=4';
+import { bidWords } from './util.js?v=4';
+import { PERSONAS } from './personas.js?v=4';
 
 const KEY = 'ld-data';
 const SETTINGS = 'ld-settings';
@@ -33,7 +33,7 @@ export const DEFAULTS = {
   humanName: 'Данила', humanGender: 'm', apiKey: '', model: 'claude-haiku-5-5',
   cacheBps: '123', cacheTtl: '5m', effort: 'medium',
   calza: true, chat: 'normal', hints: false, skin: 'tavern',
-  bots: ['Рокко', 'Ингрид', 'Скарлетт'], ghToken: '', gistId: '', speed: 700,
+  bots: ['Рокко', 'Ингрид', 'Скарлетт'], randomEach: false, ghToken: '', gistId: '', speed: 700,
 };
 
 export function getSettings() {
